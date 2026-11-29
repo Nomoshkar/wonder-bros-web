@@ -977,6 +977,111 @@ function drawBowserJr(ctx, frame) {
   ctx.restore();
 }
 
+function drawBowser(ctx, frame) {
+  const bob = frame === 0 ? 0 : -1.3;
+  const swing = frame === 0 ? 1 : -1;
+  softShadow(ctx, 24, 46, 22, 3.4, 0.3);
+  ctx.save();
+  ctx.translate(0, bob);
+
+  // Barbed tail whips out from behind the shell.
+  path(ctx, p => {
+    p.moveTo(14, 34);
+    p.bezierCurveTo(4, 30, -2, 38, 3, 43);
+    p.bezierCurveTo(8, 47, 15, 44, 19, 39);
+    p.closePath();
+  }, linear(ctx, 2, 31, 18, 45, [[0, '#8ce063'], [0.5, '#3fa247'], [1, '#1f6536']]), INK, 1.1);
+  polygon(ctx, [[2, 40], [-3, 44], [7, 44]], '#fff6d9', INK, 0.65);
+  polygon(ctx, [[8, 43], [5, 48], [13, 45]], '#fff6d9', INK, 0.65);
+
+  // Thick legs and oversized clawed feet.
+  for (let i = 0; i < 2; i++) {
+    const footX = i === 0 ? 15 - swing * 2 : 33 + swing * 2;
+    limb(ctx, i === 0 ? 18 : 30, 36, footX, 43, 8.6, '#e58a2d', '#b55a20');
+    shoe(ctx, footX, 43, '#8d4a2b', 1.05, i === 0 ? -1 : 1);
+  }
+
+  // The big spiked shell fills most of the frame.
+  oval(ctx, 23, 29, 20, 17, '#f4e8c6', INK, -0.07, 1.2);
+  sphere(ctx, 23, 28, 18.2, 15.3, '#8fd862', '#3e9d47', '#1b6134', INK, 1.15);
+  path(ctx, p => {
+    p.moveTo(23, 13);
+    p.lineTo(28, 23);
+    p.lineTo(23, 32);
+    p.lineTo(23, 43);
+    p.moveTo(6, 25);
+    p.lineTo(15, 22);
+    p.lineTo(23, 32);
+    p.lineTo(32, 22);
+    p.lineTo(40, 27);
+    p.moveTo(7, 34);
+    p.lineTo(16, 30);
+  }, null, '#1d6f3a', 1.35);
+  for (const [x, y, flip] of [[9, 17, -1], [18, 13, -1], [29, 14, 1], [37, 19, 1], [5, 29, -1], [41, 30, 1], [10, 39, -1], [35, 39, 1]]) {
+    shellSpike(ctx, x, y, flip);
+  }
+  shine(ctx, 12, 16, 7, 1.5, -0.45, 0.34);
+
+  // Orange torso and plated belly sit in front of the shell.
+  sphere(ctx, 24, 30, 14.4, 13.4, '#ffc66e', '#ee9134', '#b75a20', INK, 1.15);
+  oval(ctx, 26, 33, 9.8, 10.3, linear(ctx, 20, 24, 32, 44, [
+    [0, '#ffe8b4'], [0.55, '#f8c67b'], [1, '#d99a46']
+  ]), INK, 0, 0.9);
+  strokePath(ctx, p => {
+    p.moveTo(18, 30);
+    p.quadraticCurveTo(26, 33, 34, 29);
+    p.moveTo(17, 35);
+    p.quadraticCurveTo(26, 38, 35, 34);
+    p.moveTo(19, 40);
+    p.quadraticCurveTo(26, 43, 33, 39);
+  }, rgba('#a85b2b', 0.55), 1);
+
+  // Wide shoulders end in big ivory-clawed fists.
+  for (const side of [-1, 1]) {
+    const handX = side === -1 ? 9 - swing : 39 + swing;
+    const handY = side === -1 ? 31 : 30 + swing;
+    const shoulderX = 24 + side * 12;
+    limb(ctx, shoulderX, 25, handX, handY - 3, 7.2, '#ea8c31', '#b85a21');
+    sphere(ctx, handX, handY, 5.2, 4.7, '#ffb85f', '#ed8f36', '#b75a22', INK, 0.95);
+    polygon(ctx, [[handX - 4, handY - 2], [handX - 6 + swing, handY - 6], [handX - 1, handY - 3]], '#fff7dc', INK, 0.6);
+    polygon(ctx, [[handX - 1, handY - 3], [handX + swing, handY - 7], [handX + 3, handY - 3]], '#fff7dc', INK, 0.6);
+    polygon(ctx, [[handX + 2, handY - 1], [handX + 5 + swing, handY - 5], [handX + 6, handY]], '#fff7dc', INK, 0.6);
+    oval(ctx, shoulderX, 25, 4.4, 3.4, '#f6e9c6', INK, side * 0.2, 0.75);
+    shellSpike(ctx, shoulderX, 23, side);
+  }
+
+  // Horned head, wild red hair and a toothy scowl.
+  sphere(ctx, 26, 16, 13.8, 12.2, '#ffc873', '#ec9136', '#b95b22', INK, 1.15);
+  sphere(ctx, 36, 20, 9.2, 6.6, '#ffd489', '#f2a748', '#c46c28', INK, 0.95);
+  path(ctx, p => {
+    p.moveTo(15, 12);
+    p.quadraticCurveTo(12, 4, 19, 2);
+    p.quadraticCurveTo(18, 7, 24, 5);
+    p.quadraticCurveTo(23, 1, 29, 2);
+    p.quadraticCurveTo(27, 8, 34, 8);
+    p.quadraticCurveTo(31, 13, 22, 12);
+    p.closePath();
+  }, linear(ctx, 18, 2, 30, 12, [[0, '#ff7a63'], [0.5, '#dc3c3d'], [1, '#9d2333']]), INK, 1);
+  polygon(ctx, [[13, 10], [8, 0], [20, 8]], '#fff7dc', INK, 0.95);
+  polygon(ctx, [[32, 8], [38, -1], [39, 11]], '#fff7dc', INK, 0.95);
+  eye(ctx, 22, 15, 3.3, 4.4, '#c8342f', 0.6, 0.15);
+  eye(ctx, 31, 14.5, 3.3, 4.4, '#c8342f', 0.6, 0.15);
+  brow(ctx, 17.8, 9.8, 25.2, 12.4, '#5c2a1c', 1.6, -0.9);
+  brow(ctx, 27.5, 12, 34.8, 9.2, '#5c2a1c', 1.6, -0.9);
+  circle(ctx, 39.5, 19, 0.9, '#a85426', null);
+  circle(ctx, 43, 19.5, 0.8, '#a85426', null);
+  path(ctx, p => {
+    p.moveTo(30, 24);
+    p.quadraticCurveTo(36, 27.5, 42, 23);
+    p.quadraticCurveTo(36, 30, 30, 24);
+    p.closePath();
+  }, '#7c2c2b', INK, 0.8);
+  polygon(ctx, [[32, 25], [34, 28], [35, 25]], '#fff8e2', null);
+  polygon(ctx, [[37, 25], [39, 27], [40, 24]], '#fff8e2', null);
+  if (frame === 1) glow(ctx, 43, 24, 5, '#ff8a3a', 0.45);
+  ctx.restore();
+}
+
 function drawHero(ctx, id, frame) {
   if (['peach', 'daisy', 'rosalina'].includes(id)) drawPrincess(ctx, id, frame);
   else if (id === 'toad' || id === 'toadette') drawToad(ctx, id, frame);
@@ -1329,6 +1434,8 @@ function drawEnemy(ctx, kind, frame) {
     oval(ctx, 33.5, 21, 2.4, 1.1, '#efa6bd', null);
     ctx.restore();
     shine(ctx, 17, 9.5, 4.2, 1.1, -0.45, 0.7);
+  } else if (kind === 'bowser') {
+    drawBowser(ctx, frame);
   } else if (kind === 'bowserjr') {
     ctx.save();
     ctx.translate(3, 8);
@@ -1387,7 +1494,7 @@ export function generateHeroTextures(scene) {
 
 const ENEMY_KINDS = [
   'goomba', 'koopa', 'paratroopa', 'shell', 'spiny', 'beetle', 'piranha',
-  'boo', 'hammerbro', 'bobomb', 'drybones', 'cheep', 'blooper', 'bowserjr'
+  'boo', 'hammerbro', 'bobomb', 'drybones', 'cheep', 'blooper', 'bowserjr', 'bowser'
 ];
 
 export function generateEnemyTextures(scene) {

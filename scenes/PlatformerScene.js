@@ -73,6 +73,7 @@ export class PlatformerScene extends Phaser.Scene {
     const checkpoint = this.respawnData?.level === this.levelId ? this.respawnData : null;
     const spawn = checkpoint || this.level.spawn;
     this.player = new Player(this, spawn.x, spawn.y, this.characterId);
+    this.player.spawnProtect?.(1500);
     this.buildPlayerShadow();
     if (this.characterId === 'daisy') this.player.petalGuard = true;
     this.physics.add.collider(this.player, this.terrain, this.onTerrainCollide, null, this);
@@ -85,7 +86,9 @@ export class PlatformerScene extends Phaser.Scene {
       this.physics.add.overlap(this.player, checkpoint.zone, () => this.activateCheckpoint(checkpoint), null, this);
     }
     this.physics.add.overlap(this.player, this.goalZone, () => this.touchGoal(), null, this);
-    for (const mover of this.movers) this.physics.add.collider(this.player, mover.sprite);
+    for (const mover of this.movers) {
+      this.physics.add.collider(this.player, mover.sprite, this.onOneWayCollide, this.canLandOnPlatform, this);
+    }
     this.physics.add.collider(this.enemyGroup, this.terrain);
     this.physics.add.overlap(this.enemyGroup, this.enemyGroup, this.onEnemyEnemyContact, null, this);
     this.physics.add.collider(this.itemGroup, this.terrain);
@@ -176,7 +179,8 @@ export class PlatformerScene extends Phaser.Scene {
   buildHazards() {
     for (const definition of this.level.hazards || []) {
       const { x, y, w, h, type } = definition;
-      this.addStaticBody(this.hazards, x, y, w, h);
+      const hazard = this.addStaticBody(this.hazards, x, y, w, h);
+      hazard.hazardType = type;
       if (type === 'water') {
         this.add.rectangle(x + w / 2, y + 28, w, 56, 0x2e9fc4, 0.88).setDepth(DEPTH.DECOR);
         const waves = this.add.graphics().setDepth(DEPTH.DECOR + 1);
@@ -194,9 +198,12 @@ export class PlatformerScene extends Phaser.Scene {
         for (let lx = x; lx < x + w; lx += TILE) {
           const lava = this.add.image(lx + TILE / 2, y + TILE / 2, 'tile_lava').setDepth(DEPTH.DECOR);
           this.lavaImages.push(lava);
-          if (!settings.reducedMotion) {
-            this.decorativeTweens.push(this.tweens.add({ targets: lava, alpha: { from: 0.82, to: 1 }, duration: 650, yoyo: true, repeat: -1 }));
+          const shimmer = this.tweens.add({ targets: lava, alpha: { from: 0.82, to: 1 }, duration: 650, yoyo: true, repeat: -1 });
+          if (settings.reducedMotion) {
+            shimmer.pause();
+            lava.setAlpha(1);
           }
+          this.decorativeTweens.push(shimmer);
         }
       }
     }
@@ -228,8 +235,10 @@ export class PlatformerScene extends Phaser.Scene {
       const block = { body, art, type, contents, used: false, id: `${this.levelId}:block:${index}` };
       body.blockData = block;
       this.blocks.push(block);
-      if (type === 'question' && !settings.reducedMotion) {
-        this.decorativeTweens.push(this.tweens.add({ targets: art, scaleX: 1.035, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' }));
+      if (type === 'question') {
+        const pulse = this.tweens.add({ targets: art, scaleX: 1.035, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+        if (settings.reducedMotion) pulse.pause();
+        this.decorativeTweens.push(pulse);
       }
     });
   }
@@ -244,7 +253,8 @@ export class PlatformerScene extends Phaser.Scene {
       sprite.body.setOffset(0, 1);
       const mover = { ...definition, sprite, originX: sprite.x, originY: sprite.y, phase: 0 };
       this.movers.push(mover);
-      this.physics.add.collider(this.enemyGroup, sprite);
+      // Lifts are one-way like clouds: jump up through them, land on top.
+      this.physics.add.collider(this.enemyGroup, sprite, null, this.canLandOnPlatform, this);
     }
   }
 
@@ -274,7 +284,9 @@ export class PlatformerScene extends Phaser.Scene {
     this.physics.add.existing(zone, true);
     this.goalZone = zone;
     if (this.levelId === 5) {
-      this.castle = this.add.image(x + 150, y, 'decor_castle').setOrigin(0.5, 1).setDepth(DEPTH.DECOR - 1);
+      // Keep the 240px castle inside the right edge of the camera bounds.
+      const castleX = Math.min(x + 150, this.worldWidth - 120);
+      this.castle = this.add.image(castleX, y, 'decor_castle').setOrigin(0.5, 1).setDepth(DEPTH.DECOR - 1);
     }
   }
 
@@ -327,8 +339,10 @@ export class PlatformerScene extends Phaser.Scene {
     const destination = new Phaser.Geom.Rectangle(body.x + direction * 4, body.y - step - 2, body.width, body.height);
     const blocked = this.terrain.getChildren().some(object => object.body && Phaser.Geom.Intersects.RectangleToRectangle(destination, object.body));
     if (blocked) return false;
-    body.position.y -= step + 2;
-    body.position.x += direction * 4;
+    // Move the sprite, then let Arcade sync the body from it. Mutating
+    // body.position alone is immediately overwritten by updateFromGameObject().
+    player.x += direction * 4;
+    player.y -= step + 2;
     body.updateFromGameObject();
     body.blocked.left = body.blocked.right = false;
     return true;
@@ -413,6 +427,10 @@ export class PlatformerScene extends Phaser.Scene {
   updateWorldSafety() {
     this.updatePlayerShadow();
     if (this.player.y > GAME_H + 95) this.damagePlayer(null, 'fall');
+    // A power-up that slips past a lift or ledge must not fall forever.
+    this.itemGroup.getChildren().forEach(item => {
+      if (item.active && item.y > GAME_H + 90) item.destroy();
+    });
   }
 
   buildPlayerShadow() {
@@ -504,6 +522,10 @@ export class PlatformerScene extends Phaser.Scene {
     item.body.setBounce(0.15).setDragX(35).setVelocityX(45);
     this.itemGroup.add(item);
     this.physics.add.collider(item, this.terrain);
+    this.physics.add.collider(item, this.oneWayPlatforms, null, this.canLandOnPlatform, this);
+    for (const mover of this.movers) {
+      this.physics.add.collider(item, mover.sprite, null, this.canLandOnPlatform, this);
+    }
   }
 
   onEnemyContact(player, enemy) {
@@ -577,11 +599,15 @@ export class PlatformerScene extends Phaser.Scene {
     });
   }
 
+  isBoss(enemy) {
+    return Boolean(enemy?.boss) || enemy?.kind === 'bowser' || enemy?.kind === 'bowserjr';
+  }
+
   defeatEnemy(enemy, points) {
     if (enemy.defeated) return;
-    if (enemy.boss && enemy.bossHits > 0) {
+    if (this.isBoss(enemy)) {
       if (this.time.now < enemy.hurtUntil) return;
-      enemy.bossHits -= 1;
+      enemy.bossHits = Math.max(0, (enemy.bossHits || 0) - 1);
       enemy.hurtUntil = this.time.now + 1000;
       addScore(points || 200);
       this.onBossHit(enemy, enemy.bossHits);
@@ -596,6 +622,38 @@ export class PlatformerScene extends Phaser.Scene {
     });
   }
 
+  defeatBoss(enemy) {
+    if (!enemy || enemy.defeated) return;
+    this.bossDefeated = true;
+    if (enemy.body) {
+      enemy.body.stop();
+      enemy.body.enable = false;
+    }
+    enemy.anims?.stop();
+    enemy.defeat?.();
+    addScore(2000);
+    const x = enemy.x;
+    const y = enemy.y - 24;
+    this.burst(x, y, 'orange', settings.reducedMotion ? 6 : 22, 220);
+    this.burst(x - 20, y + 12, 'gold', settings.reducedMotion ? 4 : 14, 170);
+    this.burst(x + 20, y + 6, 'white', settings.reducedMotion ? 4 : 14, 150);
+    AudioManager.sfx('explode');
+    if (settings.screenShake && !settings.reducedMotion) this.cameras.main.shake(220, 0.008);
+    this.goalFlag?.setTint(0x8cff8a);
+    this.tweens.add({
+      targets: enemy,
+      alpha: 0,
+      scaleX: enemy.scaleX * 1.22,
+      scaleY: enemy.scaleY * 1.22,
+      angle: 6,
+      duration: 360,
+      ease: 'Quad.easeOut',
+      onComplete: () => {
+        if (enemy.active && this.sys?.isActive?.()) enemy.destroy();
+      }
+    });
+  }
+
   onEnemyEnemyContact(first, second) {
     const shell = first.isShell && first.shellSpeed ? first : (second.isShell && second.shellSpeed ? second : null);
     const target = shell === first ? second : first;
@@ -607,7 +665,13 @@ export class PlatformerScene extends Phaser.Scene {
   }
 
   onProjectileContact(player, projectile) {
-    if (projectile.hostile) this.damagePlayer(null, 'hammer');
+    if (!projectile.hostile || !projectile.active) return;
+    // A hostile shot is spent on contact, even when a guard or star absorbs it;
+    // otherwise it lingers and can hit again after invincibility expires.
+    const x = projectile.x, y = projectile.y;
+    projectile.destroy();
+    this.burst(x, y, 'orange', 4, 70);
+    this.damagePlayer(null, 'hammer');
   }
 
   onProjectileTerrain(projectile) {
@@ -707,14 +771,14 @@ export class PlatformerScene extends Phaser.Scene {
   }
 
   onBossHit(enemy, hits) {
-    this.burst(enemy.x, enemy.y - 50, 'orange', 12, 150);
+    this.burst(enemy.x, enemy.y - 50, 'orange', settings.reducedMotion ? 5 : 12, 150);
     AudioManager.sfx('explode');
-    window.gameUI.showToast(hits > 0 ? `Bowser Jr. · ${hits} hits left` : 'Bowser Jr. defeated!', hits ? 'warning' : 'score', 1800);
+    window.gameUI.showToast(hits > 0 ? `Bowser · ${hits} hits left` : 'Bowser defeated!', hits ? 'warning' : 'score', 1800);
     if (!hits) {
-      this.bossDefeated = true;
-      this.defeatEnemy(enemy, 2000);
-      this.goalFlag.setTint(0x8cff8a);
-      this.time.delayedCall(500, () => window.gameUI.showToast('The way to the castle is open!', 'checkpoint'));
+      this.defeatBoss(enemy);
+      this.time.delayedCall(500, () => {
+        if (this.sys?.isActive?.()) window.gameUI.showToast('The way to the castle is open!', 'checkpoint');
+      });
     }
   }
 
@@ -766,7 +830,7 @@ export class PlatformerScene extends Phaser.Scene {
     if (this.level.goal.requiresBoss && !this.bossDefeated) {
       if (!this.goalWarningAt || this.time.now - this.goalWarningAt > 2000) {
         this.goalWarningAt = this.time.now;
-        window.gameUI.showToast('Defeat Bowser Jr. first!', 'warning');
+        window.gameUI.showToast('Defeat Bowser first!', 'warning');
       }
       return;
     }
@@ -775,8 +839,9 @@ export class PlatformerScene extends Phaser.Scene {
     this.player.body.setVelocity(0, 0);
     this.cameras.main.stopFollow();
     AudioManager.sfx('flag');
-    completeLevel(this.levelId, this.levelElapsed);
+    // Award the time bonus before the continue save is written.
     addScore(Math.max(0, 3000 - Math.floor(this.levelElapsed / 100) * 10));
+    completeLevel(this.levelId, this.levelElapsed);
     this.burst(this.player.x, this.player.y - 50, 'gold', settings.reducedMotion ? 6 : 30, 240);
     this.tweens.add({ targets: this.goalFlag, y: this.goalFlag.y + 100, duration: 700, ease: 'Sine.easeIn' });
     this.time.delayedCall(1000, () => {
@@ -806,6 +871,7 @@ export class PlatformerScene extends Phaser.Scene {
     if (this.player?.isStar) powerup = 'Star';
     else if (this.player?.canShoot) powerup = 'Fire';
     else if (this.player?.shield) powerup = 'Guard';
+    else if (!powerup && this.player?.petalGuard) powerup = 'Petal guard';
     return {
       score: gameState.score,
       coins: gameState.coins,
@@ -835,15 +901,23 @@ export class PlatformerScene extends Phaser.Scene {
   }
 
   refreshMotionSettings() {
-    if (!settings.reducedMotion) return;
-    for (const tween of this.decorativeTweens) tween?.stop();
-    for (const lava of this.lavaImages) lava?.setAlpha(1);
-    for (const block of this.blocks) block.art?.setScale(1);
-    for (const { mote, tween } of this.ambientMotes || []) {
-      tween?.stop();
-      mote?.destroy();
+    const osPrefersReduced = typeof window.matchMedia === 'function'
+      && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const reduce = settings.reducedMotion || osPrefersReduced;
+    for (const tween of this.decorativeTweens) {
+      if (!tween) continue;
+      if (reduce) tween.pause();
+      else tween.resume();
     }
-    this.ambientMotes = [];
+    if (reduce) {
+      for (const lava of this.lavaImages) lava?.setAlpha(1);
+      for (const block of this.blocks) block.art?.setScale(1);
+    }
+    for (const { mote, tween } of this.ambientMotes || []) {
+      if (reduce) tween?.pause();
+      else tween?.resume();
+      mote?.setVisible(!reduce);
+    }
   }
 
   setPaused(paused) {
@@ -854,6 +928,9 @@ export class PlatformerScene extends Phaser.Scene {
     } else if (!this.transitioning && !this.hurt) {
       this.physics.world.resume();
       this.tweens.resumeAll();
+      // resumeAll() would also restart decorative tweens we paused for
+      // reduced motion, so re-apply the preference after unpausing.
+      this.refreshMotionSettings();
       window.gameInput.setActive(true);
       window.gameInput.clear();
     }

@@ -5,8 +5,8 @@ import { settings } from '../utils/GameState.js';
 const THEMES = {
   meadow: { top: '#43a7ee', bottom: '#c8efff', far: '#8bc9d8', mountain: '#68a7a0', hill: '#3e9b59', near: '#237349', light: '#fff2b8' },
   cavern: { top: '#100d26', bottom: '#302252', far: '#292044', mountain: '#403568', hill: '#2d2852', near: '#191631', light: '#bc9cff' },
-  sky: { top: '#4aa9eb', bottom: '#e0f6ff', far: '#b7ddec', mountain: '#88b6cc', hill: '#d7edf1', near: '#a9cedd', light: '#fff0b5' },
-  ocean: { top: '#329dc4', bottom: '#8de2dc', far: '#72c6d2', mountain: '#3e96a7', hill: '#247c8c', near: '#18586d', light: '#c9fff0' },
+  sky: { top: '#2f7fe0', bottom: '#e6f9ff', far: '#a9cde6', mountain: '#6e9fc4', hill: '#dff5fb', near: '#a6d4e4', light: '#fff0b5', sunX: 0.82, sunY: 0.15 },
+  ocean: { top: '#155f86', bottom: '#ffd3a3', far: '#2f7f95', mountain: '#3b7280', hill: '#1d6b76', near: '#103f52', light: '#ffd27a', sunX: 0.67, sunY: 0.53, sunRadius: 240 },
   castle: { top: '#21182f', bottom: '#603448', far: '#493044', mountain: '#65404e', hill: '#422b3e', near: '#271e30', light: '#ffad67' }
 };
 
@@ -24,14 +24,23 @@ function skyTexture(scene, themeName, theme) {
   gradient.addColorStop(1, theme.bottom);
   ctx.fillStyle = gradient;
   ctx.fillRect(0, 0, GAME_W, GAME_H);
-  const sunX = GAME_W * 0.78;
-  const sunY = GAME_H * 0.19;
-  const glow = ctx.createRadialGradient(sunX, sunY, 8, sunX, sunY, 190);
+  const sunX = GAME_W * (theme.sunX ?? 0.78);
+  const sunY = GAME_H * (theme.sunY ?? 0.19);
+  const glow = ctx.createRadialGradient(sunX, sunY, 8, sunX, sunY, theme.sunRadius ?? 190);
   glow.addColorStop(0, `${theme.light}ee`);
   glow.addColorStop(0.2, `${theme.light}66`);
   glow.addColorStop(1, `${theme.light}00`);
   ctx.fillStyle = glow;
   ctx.fillRect(0, 0, GAME_W, GAME_H);
+  if (themeName === 'ocean') {
+    // Warm haze sitting over the waterline so the reef reads as a sunset lagoon.
+    const haze = ctx.createLinearGradient(0, GAME_H * 0.38, 0, GAME_H);
+    haze.addColorStop(0, 'rgba(255,196,128,0)');
+    haze.addColorStop(0.55, 'rgba(255,196,128,0.22)');
+    haze.addColorStop(1, 'rgba(255,196,128,0.05)');
+    ctx.fillStyle = haze;
+    ctx.fillRect(0, 0, GAME_W, GAME_H);
+  }
   scene.textures.addCanvas(key, canvas);
   return key;
 }
@@ -111,9 +120,141 @@ function crystal(g, x, y, scale, hue) {
   g.fillTriangle(x, y - 78 * scale, x - 5 * scale, y - 24 * scale, x + 3 * scale, y - 24 * scale);
 }
 
+function skyIsland(g, x, y, scale, alpha = 1, tree = true) {
+  // A soft halo keeps the rock silhouette readable against the bright sky.
+  g.fillStyle(0xffffff, 0.10 * alpha);
+  g.fillEllipse(x, y + 12 * scale, 224 * scale, 46 * scale);
+
+  g.fillStyle(0x557f9c, alpha);
+  g.beginPath();
+  g.moveTo(x - 100 * scale, y);
+  g.lineTo(x - 74 * scale, y + 20 * scale);
+  g.lineTo(x - 46 * scale, y + 36 * scale);
+  g.lineTo(x - 14 * scale, y + 86 * scale);
+  g.lineTo(x + 10 * scale, y + 56 * scale);
+  g.lineTo(x + 42 * scale, y + 30 * scale);
+  g.lineTo(x + 74 * scale, y + 16 * scale);
+  g.lineTo(x + 100 * scale, y);
+  g.closePath();
+  g.fillPath();
+  g.fillStyle(0x35556d, alpha * 0.55);
+  g.beginPath();
+  g.moveTo(x - 46 * scale, y + 36 * scale);
+  g.lineTo(x - 14 * scale, y + 86 * scale);
+  g.lineTo(x + 10 * scale, y + 56 * scale);
+  g.lineTo(x + 42 * scale, y + 30 * scale);
+  g.lineTo(x + 16 * scale, y + 24 * scale);
+  g.closePath();
+  g.fillPath();
+
+  // Grassy cap and a bright rolling edge.
+  g.fillStyle(0x5fb586, alpha);
+  g.fillEllipse(x, y - 2 * scale, 204 * scale, 30 * scale);
+  g.fillStyle(0x8fd7a8, alpha * 0.75);
+  g.fillEllipse(x, y - 8 * scale, 184 * scale, 16 * scale);
+  g.fillStyle(0xffffff, 0.18 * alpha);
+  g.fillEllipse(x - 18 * scale, y - 12 * scale, 72 * scale, 8 * scale);
+
+  g.lineStyle(Math.max(1, 2 * scale), 0x3f8f66, 0.65 * alpha);
+  for (const vine of [-66, -30, 18, 56]) {
+    g.beginPath();
+    g.moveTo(x + vine * scale, y + 4 * scale);
+    g.lineTo(x + (vine + 8) * scale, y + (30 + Math.abs(vine) % 24) * scale);
+    g.strokePath();
+  }
+
+  if (tree) {
+    const t = scale * 0.9;
+    g.fillStyle(0x7a5238, 0.95 * alpha);
+    g.fillRoundedRect(x - 4 * t, y - 44 * t, 8 * t, 42 * t, 3 * t);
+    g.fillStyle(0x3f8f66, alpha);
+    g.fillCircle(x, y - 56 * t, 22 * t);
+    g.fillCircle(x - 17 * t, y - 48 * t, 15 * t);
+    g.fillCircle(x + 17 * t, y - 47 * t, 15 * t);
+    g.fillStyle(0xffffff, 0.12 * alpha);
+    g.fillEllipse(x - 6 * t, y - 62 * t, 18 * t, 8 * t);
+  }
+}
+
+function bird(g, x, y, scale, color, alpha) {
+  g.lineStyle(Math.max(1, 1.8 * scale), color, alpha);
+  g.beginPath();
+  g.moveTo(x - 11 * scale, y);
+  g.lineTo(x - 4 * scale, y - 5 * scale);
+  g.lineTo(x, y);
+  g.lineTo(x + 4 * scale, y - 5 * scale);
+  g.lineTo(x + 11 * scale, y);
+  g.strokePath();
+}
+
+function seaStack(g, x, base, width, height, top, bottom, alpha = 1) {
+  g.fillStyle(bottom, alpha);
+  g.beginPath();
+  g.moveTo(x - width * 0.5, base);
+  g.lineTo(x - width * 0.38, base - height * 0.45);
+  g.lineTo(x - width * 0.26, base - height * 0.92);
+  g.lineTo(x - width * 0.08, base - height);
+  g.lineTo(x + width * 0.2, base - height * 0.86);
+  g.lineTo(x + width * 0.38, base - height * 0.42);
+  g.lineTo(x + width * 0.5, base);
+  g.closePath();
+  g.fillPath();
+  g.fillStyle(top, alpha * 0.55);
+  g.fillEllipse(x, base - height * 0.88, width * 0.56, height * 0.26);
+
+  g.fillStyle(0xffffff, 0.08 * alpha);
+  g.fillEllipse(x - width * 0.1, base - height * 0.8, width * 0.24, height * 0.16);
+  g.fillStyle(0x0b3440, 0.34 * alpha);
+  g.fillEllipse(x + width * 0.04, base - height * 0.28, width * 0.22, height * 0.4);
+
+  // Coral and spray catch the sunset light on the rock tops.
+  g.fillStyle(0xff9b85, 0.55 * alpha);
+  g.fillCircle(x - width * 0.12, base - height * 0.96, 6);
+  g.fillCircle(x + width * 0.1, base - height * 0.98, 5);
+  g.fillCircle(x + width * 0.26, base - height * 0.9, 4);
+}
+
+function coralFan(g, x, y, scale, color, alpha = 1) {
+  const tips = [];
+  g.lineStyle(Math.max(1, 1.8 * scale), color, alpha);
+  for (const angle of [-1.0, -0.62, -0.25, 0.1, 0.45, 0.8]) {
+    const ex = x + Math.sin(angle) * 46 * scale;
+    const ey = y - Math.cos(angle) * 62 * scale;
+    tips.push([ex, ey]);
+    g.beginPath();
+    g.moveTo(x, y);
+    g.lineTo(ex, ey);
+    g.strokePath();
+  }
+  g.fillStyle(color, alpha);
+  for (const [ex, ey] of tips) g.fillCircle(ex, ey, 2.6 * scale);
+}
+
+function fishSchool(g, x, y, scale, color, alpha) {
+  g.fillStyle(color, alpha);
+  for (const [dx, dy] of [[0, 0], [28, -12], [52, 6], [80, -6]]) {
+    const fx = x + dx * scale;
+    const fy = y + dy * scale;
+    g.fillEllipse(fx, fy, 13 * scale, 6 * scale);
+    g.fillTriangle(fx - 8 * scale, fy, fx - 3 * scale, fy - 4 * scale, fx - 3 * scale, fy + 4 * scale);
+  }
+}
+
+function waveCrests(g, y, width, color, alpha) {
+  g.lineStyle(2, color, alpha);
+  for (let x = -40; x < width + 80; x += 84) {
+    g.beginPath();
+    g.moveTo(x, y);
+    g.lineTo(x + 16, y - 5);
+    g.lineTo(x + 32, y);
+    g.lineTo(x + 48, y - 5);
+    g.lineTo(x + 64, y);
+    g.strokePath();
+  }
+}
+
 function addMotes(scene, worldWidth, color, count) {
   const motes = [];
-  if (settings.reducedMotion) return motes;
   for (let index = 0; index < count; index++) {
     const x = 80 + Math.random() * (worldWidth - 160);
     const y = 90 + Math.random() * 330;
@@ -123,6 +264,11 @@ function addMotes(scene, worldWidth, color, count) {
       duration: 2600 + Math.random() * 2800, yoyo: true, repeat: -1, ease: 'Sine.easeInOut',
       delay: Math.random() * 1800
     });
+    // Keep the objects alive so turning reduced motion off can restore them.
+    if (settings.reducedMotion) {
+      tween.pause();
+      mote.setVisible(false);
+    }
     motes.push({ mote, tween });
   }
   return motes;
@@ -147,12 +293,19 @@ export function createBackdrop(scene, themeName, worldWidth) {
     for (let x = 110; x < worldWidth + 500; x += 490) cloud(far, x, 82 + (x % 130), 0.8 + (x % 3) * 0.12, 0.92);
     scene.ambientMotes = addMotes(scene, worldWidth, 0xfff2b0, 14);
   } else if (themeName === 'sky') {
-    for (let x = -120; x < worldWidth + 500; x += 420) mountain(far, x + 160, 470, 480, 150 + (x % 3) * 25, '#d9f1f5', palette.far);
-    smoothHill(mid, 500, worldWidth + 500, '#eaf9fa', '#c2e1e8', 90, 58);
-    for (let x = 90; x < worldWidth + 500; x += 330) cloud(mid, x, 330 + (x % 120), 1.15, 0.72);
-    for (let x = 130; x < worldWidth + 500; x += 520) cloud(far, x, 80 + (x % 100), 0.9, 0.95);
-    near.fillStyle(0xffffff, 0.16);
-    for (let x = 100; x < worldWidth + 400; x += 380) near.fillEllipse(x, 510, 210, 22);
+    // High-altitude cloud sea with drifting islands instead of a generic
+    // mountain horizon, so the sky world never reads like the ocean level.
+    for (let x = -140; x < worldWidth + 500; x += 300) cloud(far, x, 300 + (x % 90), 1.3, 0.34);
+    for (let x = 120; x < worldWidth + 500; x += 620) skyIsland(far, x, 236 + (x % 100), 0.72, 0.62, false);
+    for (let x = -100; x < worldWidth + 500; x += 280) cloud(mid, x, 424 + (x % 70), 1.05, 0.52);
+    for (let x = 70; x < worldWidth + 520; x += 540) skyIsland(mid, x, 320 + (x % 80), 1.0, 1, true);
+    for (let x = 260; x < worldWidth + 400; x += 700) skyIsland(near, x, 168 + (x % 60), 0.5, 0.6, false);
+    for (let x = 130; x < worldWidth + 500; x += 520) cloud(far, x, 78 + (x % 100), 0.9, 0.92);
+    near.lineStyle(2, 0x3f6f8e, 0.32);
+    for (let x = 220; x < worldWidth + 400; x += 760) {
+      bird(near, x, 186 + (x % 80), 0.8, 0x3f6f8e, 0.34);
+      bird(near, x + 48, 206 + (x % 70), 0.6, 0x3f6f8e, 0.26);
+    }
     scene.ambientMotes = addMotes(scene, worldWidth, 0xffffff, 18);
   } else if (themeName === 'cavern') {
     far.fillGradientStyle(palette.far, palette.far, palette.mountain, palette.mountain, 1);
@@ -171,22 +324,21 @@ export function createBackdrop(scene, themeName, worldWidth) {
     for (let x = 80; x < worldWidth + 300; x += 250) crystal(mid, x, 486, 0.7 + (x % 3) * 0.16, x % 500 ? 0x8c72d8 : 0x4ac8c3);
     scene.ambientMotes = addMotes(scene, worldWidth, 0xc7a6ff, 22);
   } else if (themeName === 'ocean') {
-    for (let x = -100; x < worldWidth + 500; x += 300) mountain(far, x + 140, 465, 360, 120 + (x % 4) * 18, '#a1e1df', palette.far);
-    smoothHill(mid, 492, worldWidth + 500, '#56aeb4', '#277d90', 110, 95);
-    mid.fillStyle(palette.light, 0.07);
-    for (let x = 120; x < worldWidth + 400; x += 430) mid.fillTriangle(x, 0, x + 95, 0, x - 100, 520);
-    for (let x = 160; x < worldWidth + 400; x += 360) {
-      mid.fillStyle(0xe78383, 0.55);
-      mid.fillRoundedRect(x, 470, 13, 55, 6);
-      mid.fillRoundedRect(x - 19, 486, 18, 9, 5);
-      mid.fillRoundedRect(x + 13, 475, 19, 9, 5);
-      mid.fillStyle(0xf5b28f, 0.6);
-      mid.fillCircle(x + 6, 468, 8);
-    }
-    near.fillGradientStyle(palette.hill, palette.hill, palette.near, palette.near, 0.92);
+    // Sunset lagoon: sea stacks, reef silhouettes and coral replace the
+    // daytime cloud cards used by the sky world.
+    for (let x = -80; x < worldWidth + 600; x += 430) seaStack(far, x + 110, 505, 300, 190 + (x % 3) * 24, 0x2f7f95, 0x164957, 0.7);
+    smoothHill(mid, 500, worldWidth + 500, '#2b8794', '#145b6c', 110, 62);
+    for (let x = 40; x < worldWidth + 500; x += 340) seaStack(mid, x, 505, 170, 118 + (x % 4) * 18, 0x3b8f9c, 0x145260, 0.92);
+    fishSchool(far, 250, 292, 0.9, 0xffd9a1, 0.32);
+    fishSchool(far, 1180, 246, 0.7, 0xffd9a1, 0.24);
+    fishSchool(far, 2380, 304, 0.8, 0xffd9a1, 0.28);
+    near.fillGradientStyle(palette.hill, palette.hill, palette.near, palette.near, 0.95);
     near.fillRect(-100, 512, worldWidth + 500, 90);
-    for (let x = 100; x < worldWidth + 500; x += 490) cloud(far, x, 78 + (x % 110), 0.76, 0.82);
-    scene.ambientMotes = addMotes(scene, worldWidth, 0xc9fff0, 16);
+    waveCrests(near, 514, worldWidth, 0xffffff, 0.28);
+    for (let x = 80; x < worldWidth + 400; x += 260) {
+      coralFan(near, x, 524, 1.05 + (x % 3) * 0.1, x % 2 ? 0xff9b7f : 0xffc27a, 0.55);
+    }
+    scene.ambientMotes = addMotes(scene, worldWidth, 0xffe0a8, 16);
   } else {
     far.fillGradientStyle(palette.far, palette.far, palette.mountain, palette.mountain, 0.9);
     far.fillRect(-100, 60, worldWidth + 500, 480);

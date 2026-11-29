@@ -689,7 +689,7 @@ export class GameUI {
     }
 
     showToast(text, kind = 'info', duration = 3000) {
-        const normalizedKind = { hint: 'info', checkpoint: 'success', powerup: 'warning' }[kind] || kind;
+        const normalizedKind = { hint: 'info', checkpoint: 'success', powerup: 'success', coin: 'success' }[kind] || kind;
         const safeKind = ['info', 'success', 'error', 'warning'].includes(normalizedKind) ? normalizedKind : 'info';
         this._clearTimer('_toastTimer');
         this._toast.dataset.kind = safeKind;
@@ -732,6 +732,8 @@ export class GameUI {
 
     showGameOver({ score = 0, highScore = score } = {}) {
         this._closeAllDialogs();
+        this._paused = false;
+        this._pauseButton.setAttribute('aria-pressed', 'false');
         this._releaseAllPointers();
         this._loadingView.hidden = true;
         this._menuView.hidden = true;
@@ -746,6 +748,8 @@ export class GameUI {
 
     showVictory({ score = 0, coins = 0, seeds = 0, elapsedMs = 0, bestTimes } = {}) {
         this._closeAllDialogs();
+        this._paused = false;
+        this._pauseButton.setAttribute('aria-pressed', 'false');
         this._releaseAllPointers();
         this._loadingView.hidden = true;
         this._menuView.hidden = true;
@@ -782,6 +786,11 @@ export class GameUI {
     /** Compatibility alias used by the boot scene. */
     get characters() {
         return this._characters;
+    }
+
+    /** True while the Settings modal owns input; game commands read this to avoid a second pause. */
+    get settingsOpen() {
+        return Boolean(this._settingsOpen);
     }
 
     /** Useful for boot failures and for the game's `game:error` event. */
@@ -1553,6 +1562,8 @@ export class GameUI {
         this._onCoarsePointerChange = () => this._updateTouchAvailability();
         this._onMotionPreferenceChange = () => {
             document.documentElement.classList.toggle('reduce-motion', this._settings.reducedMotion || Boolean(this._motionQuery?.matches));
+            // Let the live scene re-evaluate its tweens/motes for the OS change.
+            window.dispatchEvent(new CustomEvent('game:motion-preference'));
         };
         this._onFullscreenChange = () => {
             this._updateFullscreenButton();

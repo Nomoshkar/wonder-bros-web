@@ -23,6 +23,11 @@ function applySettings() {
   AudioManager.setSfxVolume(settings.sfxVolume);
   AudioManager.muteAll(settings.muted);
   input.setOptions(settings);
+  // Assist mode owns the life cap; keep the live run consistent with it.
+  gameState.maxLives = settings.assistMode ? 5 : 3;
+  if (Number.isFinite(gameState.lives) && gameState.lives > 0) {
+    gameState.lives = Math.min(gameState.maxLives, Math.max(1, gameState.lives));
+  }
   document.documentElement.classList.toggle('reduce-motion', settings.reducedMotion);
   document.documentElement.classList.toggle('high-contrast', settings.highContrast);
 }
@@ -61,6 +66,9 @@ function togglePause() {
   const scene = activeScene();
   if (!scene || (!scene.scene.isActive() && !scene.scene.isPaused())) return;
   const paused = !scene.scene.isPaused();
+  // Never pause a death or level-complete transition; its delayed callback
+  // must run for the respawn/advance to complete.
+  if (paused && (scene.hurt || scene.transitioning)) return;
   if (paused) game.scene.pause('PlatformerScene');
   else game.scene.resume('PlatformerScene');
   scene.setPaused(paused);
@@ -86,7 +94,12 @@ window.addEventListener('game:command', event => {
       break;
     }
     case 'pause': {
+      // The Settings dialog owns input while open (including gamepad Start);
+      // its own close/resume paths use separate commands and stay unaffected.
+      if (ui.settingsOpen) break;
       const scene = activeScene();
+      // Pausing mid-death or mid-goal would freeze the delayed respawn/advance.
+      if (scene?.hurt || scene?.transitioning) break;
       if (scene && (scene.scene.isActive() || scene.scene.isPaused())) togglePause();
       break;
     }
@@ -101,7 +114,9 @@ window.addEventListener('game:command', event => {
     case 'retryLevel': {
       gameState.lives = gameState.maxLives;
       gameState.powerup = null;
-      launch(gameState.level, gameState.character, true);
+      // Retry means the start of the level; only restartCheckpoint uses the save.
+      gameState.checkpoint = null;
+      launch(gameState.level, gameState.character, false);
       break;
     }
     case 'replay': {
@@ -144,6 +159,7 @@ window.addEventListener('game:command', event => {
 
 window.addEventListener('resize', () => game.scale.refresh());
 game.canvas.addEventListener('contextmenu', event => event.preventDefault());
+window.addEventListener('game:motion-preference', () => activeScene()?.refreshMotionSettings?.());
 
 function pauseOnFocusLoss() {
   const scene = activeScene();

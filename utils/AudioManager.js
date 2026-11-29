@@ -197,22 +197,8 @@ export const AudioManager = (() => {
       ],
       drums: true
     },
-    // Sky levels — light airy waltz-ish loop (twin sky isles)
+    // Cavern (Level2) — minor-key spooky dirge
     level2: {
-      bpm: 104, leadType: 'triangle', bassType: 'sine',
-      lead: [
-        [76, 1], [79, 1], [83, 2],
-        [81, 1], [78, 1], [74, 2],
-        [76, 1], [79, 1], [84, 2],
-        [83, 1], [79, 1], [76, 2]
-      ],
-      bass: [
-        [40, 2], [38, 2], [41, 2], [43, 2]
-      ],
-      drums: false
-    },
-    // Cavern (Level3) — minor-key spooky dirge
-    level3: {
       bpm: 110, leadType: 'sawtooth', bassType: 'square',
       lead: [
         [69, 1], [R, 1], [72, 1], [76, 1],
@@ -224,6 +210,20 @@ export const AudioManager = (() => {
         [33, 2], [33, 2], [31, 2], [31, 2]
       ],
       drums: true
+    },
+    // Sky levels — light airy waltz-ish loop (twin sky isles)
+    level3: {
+      bpm: 104, leadType: 'triangle', bassType: 'sine',
+      lead: [
+        [76, 1], [79, 1], [83, 2],
+        [81, 1], [78, 1], [74, 2],
+        [76, 1], [79, 1], [84, 2],
+        [83, 1], [79, 1], [76, 2]
+      ],
+      bass: [
+        [40, 2], [38, 2], [41, 2], [43, 2]
+      ],
+      drums: false
     },
     // Ocean (Level4) — slow swell, sus2 chords
     level4: {

@@ -40,6 +40,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     this.jumpHeld = false;
     this.hasDoubleJumped = false;
     this.invincibleUntil = 0;
+    this.shieldFlashUntil = 0;
     this.shield = false;
     this.petalGuard = false;
     this.starUntil = 0;
@@ -117,6 +118,9 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
                (settings.assistMode || this.stats.special === 'flutter')) {
       body.velocity.y = this.stats.jump * (this.stats.special === 'flutter' ? 0.9 : 0.78);
       this.hasDoubleJumped = true;
+      // The air jump consumed this press; do not replay it as a ground jump
+      // if the player lands inside the 170ms buffer window.
+      this.jumpBufferedUntil = 0;
       this.scene.onPlayerJump(this, true);
     }
 
@@ -144,12 +148,16 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
   }
 
   updatePowerState(time) {
+    const shieldFlashing = time < this.shieldFlashUntil;
+    // The shield-break flash owns the tint until its window expires; do not let
+    // the invincibility/shadow branch clear or overwrite it on the next frame.
+    if (shieldFlashing) this.setTint(0x9eeaff);
     if (this.isInvincible && !this.isStar && time < this.invincibleUntil) {
-      if (settings.reducedMotion) this.setTint(0xffe28a);
-      else this.setAlpha(Math.sin(time * 0.035) > 0 ? 1 : 0.45);
+      if (!shieldFlashing && settings.reducedMotion) this.setTint(0xffe28a);
+      else if (!settings.reducedMotion) this.setAlpha(Math.sin(time * 0.035) > 0 ? 1 : 0.45);
     } else {
       this.setAlpha(1);
-      if (!this.isStar) this.clearTint();
+      if (!this.isStar && !shieldFlashing) this.clearTint();
     }
     if (this.isStar) this.setTint(settings.reducedMotion ? 0xffe28a : (Math.floor(time / 90) % 2 ? 0xffdf4d : 0xffffff));
   }
@@ -168,7 +176,13 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     this.grounded = false;
     this.coyoteUntil = 0;
     this.hasDoubleJumped = false;
+    this.jumpBufferedUntil = 0;
     if (holdJump) this.jumpHeld = true;
+  }
+
+  spawnProtect(duration = 1500) {
+    const safeDuration = Number.isFinite(duration) ? Math.max(0, duration) : 1500;
+    this.invincibleUntil = Math.max(this.invincibleUntil, this.scene.time.now + safeDuration);
   }
 
   protect(duration = 12000) {
@@ -197,6 +211,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
       this.shield = false;
       this.petalGuard = false;
       this.invincibleUntil = this.scene.time.now + 1800;
+      this.shieldFlashUntil = this.invincibleUntil;
       this.setVelocityY(-260);
       this.scene.onShieldBreak(this);
       return 'shield';

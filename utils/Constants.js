@@ -67,7 +67,7 @@ export const ENEMY_TYPES = {
   GOOMBA: 'goomba', KOOPA: 'koopa', SPINY: 'spiny', BEETLE: 'beetle',
   PIRANHA: 'piranha', BOO: 'boo', PARATROOPA: 'paratroopa',
   HAMMER_BRO: 'hammerbro', BOB_OMB: 'bobomb', DRY_BONES: 'drybones',
-  CHEEP_CHEEP: 'cheep', BLOOPER: 'blooper', BOWSER_JR: 'bowserjr'
+  CHEEP_CHEEP: 'cheep', BLOOPER: 'blooper', BOWSER: 'bowser', BOWSER_JR: 'bowserjr'
 };
 
 export const PARTICLE_TYPES = {

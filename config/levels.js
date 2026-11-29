@@ -40,7 +40,7 @@ export const LEVELS = [
       block(1690, 365, 'question', 'coin'),
       ...blocks(1745, 365, 2),
       ...blocks(2520, 360, 4),
-      block(2580, 265, 'question', 'star')
+      block(2720, 330, 'question', 'star')
     ],
     coins: [
       ...coinArc(500, 420, 5), ...coinArc(850, 380, 5, 32, 50),
@@ -81,10 +81,10 @@ export const LEVELS = [
       ...blocks(280, 310, 5), ...blocks(980, 350, 4),
       ...blocks(1410, 285, 3), ...blocks(2320, 365, 5),
       block(720, 360, 'question', 'fireflower'),
-      block(1200, 300, 'question', 'mushroom'),
+      block(1200, 330, 'question', 'mushroom'),
       block(2020, 360, 'question', 'star'),
       platform(720, 410, 100), platform(1460, 410, 120),
-      platform(2100, 410, 120), platform(2780, 330, 160, true, 'stone')
+      platform(2100, 410, 120), platform(2780, 400, 160, true, 'stone')
     ],
     coins: [
       ...coinRow(290, 265, 5), ...coinArc(800, 390, 5, 32, 48),
@@ -116,10 +116,10 @@ export const LEVELS = [
     goal: { x: 3260, y: 500 },
     terrain: [
       ground(0, 560), ground(760, 380), ground(1320, 420), ground(1920, 340), ground(2520, 880),
-      platform(560, 410, 200), platform(900, 330, 160), platform(1140, 410, 180),
+      platform(560, 410, 200), platform(900, 400, 160), platform(1140, 410, 180),
       platform(1740, 400, 180), platform(2260, 400, 180), platform(2440, 440, 80),
       ...blocks(360, 360, 3), block(1510, 330, 'question', 'mushroom'),
-      ...blocks(2680, 360, 4), block(2740, 260, 'question', 'star')
+      ...blocks(2680, 360, 4), block(2900, 320, 'question', 'star')
     ],
     coins: [
       ...coinArc(550, 390, 6, 32, 55), ...coinRow(910, 285, 4),
@@ -136,7 +136,7 @@ export const LEVELS = [
       enemy('goomba', 2780, 500, { direction: -1, minX: 2560, maxX: 3030 })
     ],
     checkpoints: [{ x: 1970, y: 500 }],
-    signs: [sign(170, 'HOLD JUMP\nTO GLIDE / FLOAT'), sign(2560, 'CLOUDS ARE\nONE-WAY')]
+    signs: [sign(170, 'HOLD JUMP FOR\nA HIGHER LEAP'), sign(2560, 'CLOUDS ARE\nONE-WAY')]
   },
   {
     id: 4,
@@ -157,8 +157,8 @@ export const LEVELS = [
       platform(1910, 405, 250, true, 'stone'), platform(2520, 410, 260, true, 'stone')
     ],
     movers: [
-      { x: 610, y: 350, w: 120, dx: 0, dy: 95, period: 3200 },
-      { x: 1940, y: 345, w: 120, dx: 0, dy: 105, period: 2800 }
+      { x: 620, y: 340, w: 120, dx: 120, dy: 0, period: 3200 },
+      { x: 1950, y: 335, w: 120, dx: 120, dy: 0, period: 2800 }
     ],
     hazards: [hazard(0, 520, 3400, 'water')],
     coins: [
@@ -178,7 +178,7 @@ export const LEVELS = [
       enemy('goomba', 2990, 500, { direction: -1, minX: 2830, maxX: 3160 })
     ],
     checkpoints: [{ x: 2210, y: 500 }],
-    signs: [sign(160, 'WATER HURTS\nUSE THE CLOUDS'), sign(2820, 'RIDE THE LIFT\nWAIT FOR THE TIDE')]
+    signs: [sign(160, 'WATER HURTS\nUSE THE CLOUDS'), sign(2820, 'STONE IS SAFE\nWATER HURTS')]
   },
   {
     id: 5,
@@ -198,6 +198,7 @@ export const LEVELS = [
       block(560, 300, 'question', 'fireflower'),
       block(1390, 260, 'question', 'mushroom'),
       block(2100, 260, 'question', 'star'),
+      block(2820, 330, 'question', 'fireflower'),
       platform(650, 405, 160, true, 'stone'), platform(1330, 405, 180, true, 'stone'),
       platform(1980, 400, 180, true, 'stone'), platform(2580, 410, 180, true, 'stone')
     ],
@@ -213,11 +214,11 @@ export const LEVELS = [
       enemy('hammerbro', 1080, 500, { direction: -1, minX: 860, maxX: 1280 }),
       enemy('bobomb', 1710, 500, { direction: 1, speed: 38, minX: 1550, maxX: 1920 }),
       enemy('drybones', 2320, 500, { direction: 1, minX: 2200, maxX: 2530 }),
-      enemy('hammerbro', 2670, 500, { direction: -1, minX: 2600, maxX: 2760 }),
-      enemy('bowserjr', 3180, 500, { direction: -1, speed: 88, minX: 2880, maxX: 3420 })
+      // Bowser fights alone in the final arena.
+      enemy('bowser', 3180, 500, { direction: -1, speed: 78, minX: 2880, maxX: 3420 })
     ],
     checkpoints: [{ x: 2800, y: 500 }],
-    signs: [sign(160, 'FIRE FLOWER\nPRESS X / F'), sign(2820, 'THREE STOMPS\nTO WIN')]
+    signs: [sign(160, 'FIRE FLOWER\nPRESS X / F'), sign(2820, 'STOMP BOWSER\nTHREE TIMES')]
   }
 ];
 

@@ -41,6 +41,13 @@ function finiteNumber(value, fallback, min, max) {
   return Number.isFinite(value) ? Math.max(min, Math.min(max, value)) : fallback;
 }
 
+// Lets the DOM shell refresh its Continue button without a page reload.
+function notifySaveUpdated() {
+  if (typeof window === 'undefined' || typeof window.dispatchEvent !== 'function') return;
+  if (typeof CustomEvent === 'undefined') return;
+  window.dispatchEvent(new CustomEvent('game:save-updated'));
+}
+
 export const settings = {
   ...DEFAULT_SETTINGS,
   reducedMotion: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches || false,
@@ -153,13 +160,15 @@ export function saveCheckpoint(level, x, y) {
     collected: Array.from(gameState.collected),
     levelTimes: gameState.levelTimes
   });
+  notifySaveUpdated();
 }
 
 export function getContinue() {
   const data = read('continue', null);
   if (!data || data.version !== 3 || !CHARACTER_IDS.includes(data.character)) return null;
-  const level = finiteNumber(Number(data.level), 1, 1, 5);
-  if (!Number.isFinite(data.x) || !Number.isFinite(data.y)) return null;
+  if (!Number.isInteger(data.level) || data.level < 1 || data.level > 5) return null;
+  if (!Number.isFinite(data.x) || data.x < 0 || data.x > 5000) return null;
+  if (!Number.isFinite(data.y) || data.y < -200 || data.y > 800) return null;
   return data;
 }
 
@@ -167,14 +176,16 @@ export function restoreContinue() {
   const data = getContinue();
   if (!data) return false;
   const level = finiteNumber(Number(data.level), 1, 1, 5);
+  // The live assist-mode setting owns the heart cap, not stale save data.
+  const maxLives = settings.assistMode ? 5 : 3;
   Object.assign(gameState, {
     character: data.character,
     level,
     score: finiteNumber(data.score, 0, 0, 999999999),
     coins: finiteNumber(data.coins, 0, 0, 999999),
     seeds: finiteNumber(data.seeds, 0, 0, 999999),
-    lives: finiteNumber(data.lives, settings.assistMode ? 5 : 3, 1, 5),
-    maxLives: finiteNumber(data.maxLives, settings.assistMode ? 5 : 3, 3, 5),
+    lives: finiteNumber(data.lives, maxLives, 1, maxLives),
+    maxLives,
     elapsedMs: finiteNumber(data.elapsedMs, 0, 0, 999999999),
     powerup: null,
     checkpoint: { level, x: data.x, y: data.y },
@@ -191,6 +202,7 @@ export function hasContinue() {
 
 export function clearContinue() {
   try { localStorage.removeItem(PREFIX + 'continue'); } catch { /* optional storage */ }
+  notifySaveUpdated();
 }
 
 export function completeLevel(level, elapsedMs) {
