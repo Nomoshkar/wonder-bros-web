@@ -73,9 +73,18 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
         const atWorldEdge = worldBounds && (this.body.left <= worldBounds.left || this.body.right >= worldBounds.right);
         // A kicked shell travels until it meets a wall or a ledge, not until it
         // reaches the shell's old patrol markers.
+        let bounced = false;
         if (this.body.blocked.left || this.body.blocked.right || atWorldEdge) {
           this.shellSpeed *= -1;
           this.scene.onShellBounce(this);
+          bounced = true;
+        }
+        if (!bounced && this.grounded()) {
+          const ahead = this.x + Math.sign(this.shellSpeed) * 23;
+          if (!this.hasGroundAhead(ahead, this.feetY + 7)) {
+            this.shellSpeed *= -1;
+            this.scene.onShellBounce(this);
+          }
         }
       }
       return;
@@ -92,8 +101,12 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
     if (FLYERS.has(this.kind)) {
       this.phase += delta * 0.002;
       if (this.kind === 'boo') {
-        const dx = player.x - this.x;
+        let dx = player.x - this.x;
         const dy = player.y - 42 - this.y;
+        // Respect the encounter zone while chasing; otherwise a Boo follows
+        // the player across the whole level and abandons its cavern room.
+        if (dx < 0 && this.x <= this.minX) dx = 0;
+        if (dx > 0 && this.x >= this.maxX) dx = 0;
         const length = Math.hypot(dx, dy) || 1;
         // Boos freeze and fade while the player faces them; look away and they
         // chase at their configured speed (matches the level 2 tutorial sign).
@@ -246,8 +259,10 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
       return 'collapse';
     }
     if (this.kind === 'bobomb') {
-      // Repeated bounces must not keep resetting the countdown.
-      if (!this.fuseUntil) this.fuseUntil = this.scene.time.now + 650;
+      // A stomp tightens an already-lit side-contact fuse, but repeated bounces
+      // must not keep extending the countdown.
+      const stompFuse = this.scene.time.now + 650;
+      this.fuseUntil = this.fuseUntil ? Math.min(this.fuseUntil, stompFuse) : stompFuse;
       return 'fuse';
     }
     this.defeat();

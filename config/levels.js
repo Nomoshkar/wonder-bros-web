@@ -175,7 +175,7 @@ export const LEVELS = [
       enemy('blooper', 1390, 280, { direction: -1, speed: 50, minX: 1250, maxX: 1490 }),
       enemy('koopa', 1650, 500, { direction: -1, minX: 1550, maxX: 1870 }),
       enemy('cheep', 2050, 390, { direction: 1, speed: 65, minX: 1900, maxX: 2170 }),
-      enemy('beetle', 2400, 500, { direction: 1, minX: 2200, maxX: 2730 }),
+      enemy('beetle', 2400, 500, { direction: 1, minX: 2200, maxX: 2500 }),
       enemy('blooper', 2670, 280, { direction: -1, speed: 52, minX: 2500, maxX: 2780 }),
       enemy('goomba', 2990, 500, { direction: -1, minX: 2830, maxX: 3160 })
     ],

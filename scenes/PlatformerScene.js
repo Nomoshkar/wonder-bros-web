@@ -42,6 +42,9 @@ export class PlatformerScene extends Phaser.Scene {
     this.goalWarningAt = 0;
     this.nextPowerHintAt = 0;
     this.powerupToken = 0;
+    // The old scene's delayed expiry timers die with its clock; do not carry a
+    // phantom label into the next level or a checkpoint respawn.
+    gameState.powerup = null;
     this.seenSigns = new Set();
     this.activatedCheckpoints = new Set();
     this.blocks = [];
@@ -261,10 +264,16 @@ export class PlatformerScene extends Phaser.Scene {
       const body = this.addStaticBody(this.terrain, x, y, TILE, TILE);
       const art = this.add.image(x + TILE / 2, y + TILE / 2, type === 'question' ? 'tile_question' : 'tile_brick')
         .setDepth(DEPTH.TERRAIN);
-      const block = { body, art, type, contents, used: false, id: `${this.levelId}:block:${index}` };
+      const id = `${this.levelId}:block:${index}`;
+      const powerId = type === 'question' && contents !== 'coin' ? `${this.levelId}:blockpower:${index}` : null;
+      const collectId = type === 'question' && contents === 'coin' ? `${this.levelId}:blockcoin:${id}` : null;
+      const consumed = Boolean((powerId && gameState.collected.has(powerId))
+        || (collectId && gameState.collected.has(collectId)));
+      const block = { body, art, type, contents, used: consumed, id, powerId, collectId };
       body.blockData = block;
       this.blocks.push(block);
-      if (type === 'question') {
+      if (consumed) art.setTexture('tile_used');
+      if (type === 'question' && !consumed) {
         const pulse = this.tweens.add({ targets: art, scaleX: 1.035, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
         if (this.reducedMotion) pulse.pause();
         this.decorativeTweens.push(pulse);
@@ -425,13 +434,17 @@ export class PlatformerScene extends Phaser.Scene {
   updateCollectibles(time, delta) {
     for (const item of this.collectibles) {
       if (!item.active) continue;
+      const targetY = this.player.y - 30;
+      const distance = Phaser.Math.Distance.Between(item.x, item.y, this.player.x, targetY);
+      const magnetizing = Boolean(this.player.magnetRange) && distance < this.player.magnetRange;
       if (!this.reducedMotion) {
-        item.y = item.baseY + Math.sin(time * 0.004 + item.phase) * 4;
+        // Do not pin the item to its bob row while it is being pulled: the
+        // body sync would erase the vertical magnet movement every frame.
+        if (!magnetizing) item.y = item.baseY + Math.sin(time * 0.004 + item.phase) * 4;
         if (item.collectKind === 'coin') item.scaleX = 0.5 * (0.22 + Math.abs(Math.cos(time * 0.004 + item.phase)) * 0.78);
       }
-      const distance = Phaser.Math.Distance.Between(item.x, item.y, this.player.x, this.player.y - 30);
-      if (this.player.magnetRange && distance < this.player.magnetRange) {
-        const angle = Phaser.Math.Angle.Between(item.x, item.y, this.player.x, this.player.y - 30);
+      if (magnetizing) {
+        const angle = Phaser.Math.Angle.Between(item.x, item.y, this.player.x, targetY);
         item.body.setVelocity(Math.cos(angle) * 310, Math.sin(angle) * 310);
       } else item.body.setVelocity(0, 0);
       if (distance < (item.collectKind === 'seed' ? 27 : 23)) this.collectItem(item);
@@ -524,8 +537,12 @@ export class PlatformerScene extends Phaser.Scene {
     else if (type === 'star') this.player.makeStar();
     else if (type === 'bell') this.player.enableMagnet();
     else if (type === 'oneup') {
+      const before = gameState.lives;
       gameState.lives = Math.min(gameState.maxLives, gameState.lives + 1);
-      window.gameUI.showToast('1-Up! Extra heart', 'powerup');
+      window.gameUI.showToast(
+        gameState.lives > before ? '1-Up! Extra heart' : '1-Up! Already at full health',
+        gameState.lives > before ? 'powerup' : 'hint'
+      );
     }
     this.burst(item.x, item.y, 'pink', this.reducedMotion ? 4 : 16, 140);
     AudioManager.sfx('powerup');
@@ -546,10 +563,15 @@ export class PlatformerScene extends Phaser.Scene {
     if (block.type === 'question') {
       block.art.setTexture('tile_used');
       if (block.contents === 'coin') {
-        collect(`${this.levelId}:blockcoin:${block.id}`, 'coin');
+        collect(block.collectId, 'coin');
         this.burst(block.art.x, block.art.y, 'gold', 8, 120);
         AudioManager.sfx('coin');
-      } else this.spawnPowerup(block.art.x, block.art.y - 20, block.contents || 'mushroom');
+      } else {
+        // Persist the reward so dying and re-entering the level cannot farm
+        // a fresh Star/Guard and its score bonus from the same block.
+        if (block.powerId) collect(block.powerId, 'power');
+        this.spawnPowerup(block.art.x, block.art.y - 20, block.contents || 'mushroom');
+      }
     } else if (this.player.shield || this.characterId === 'goombella') this.breakBlock(block);
     else this.burst(block.art.x, block.art.y + 16, 'white', 3, 45);
   }
@@ -724,7 +746,7 @@ export class PlatformerScene extends Phaser.Scene {
 
   onProjectileTerrain(projectile) {
     if (!projectile.active) return;
-    if (projectile.projectileType === 'fire') {
+    if (projectile.projectileType === 'fire' || projectile.projectileType === 'bossfire') {
       this.burst(projectile.x, projectile.y, 'orange', 5, 70);
       projectile.destroy();
     }
@@ -784,6 +806,7 @@ export class PlatformerScene extends Phaser.Scene {
     const fire = this.projectileGroup.create(x, y, 'projectile_fire').setScale(1.35).setDepth(DEPTH.PROJECTILES);
     fire.body.setAllowGravity(false).setVelocityX(direction * 230).setVelocityY(-70);
     fire.hostile = true;
+    fire.projectileType = 'bossfire';
     fire.expiresAt = this.time.now + 3500;
     fire.phase = 0;
     this.projectiles.push(fire);
@@ -851,10 +874,10 @@ export class PlatformerScene extends Phaser.Scene {
     const lives = loseLife();
     window.gameUI.updateHUD(this.hudData());
     AudioManager.sfx('hurt');
-    this.player.body.enable = false;
+    // Keep the body enabled so the death hop can actually integrate before the
+    // scene restarts; collisions and hazards ignore the player while hurt.
     this.player.setVelocity(0, -280);
     this.tweens.add({ targets: this.player, alpha: 0, angle: this.player.facing * 90, duration: 650, ease: 'Quad.easeIn' });
-    this.physics.world.pause();
     this.time.delayedCall(800, () => {
       this.physics.world.resume();
       if (lives <= 0) {

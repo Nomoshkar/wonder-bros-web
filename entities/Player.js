@@ -107,7 +107,10 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
       const dropping = input.isDown('down') && this.grounded && this.scene.hasPlatformBelow(this);
       if (dropping) {
         this.dropThroughUntil = time + 280;
-        body.position.y += 5;
+        // Move the sprite, not body.position: the next body preUpdate rebuilds
+        // its position from the untouched game object and discards that nudge.
+        this.y += 5;
+        body.updateFromGameObject();
         body.velocity.y = 120;
         this.grounded = false;
       } else {
