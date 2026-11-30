@@ -293,8 +293,16 @@ svg {
     max-width: 205px;
 }
 
-.wb-hud-item--identity .wb-hud__value {
+.wb-hud-item--identity .wb-hud__value,
+.wb-hud-item--powerup .wb-hud__value {
     display: block;
+}
+
+.wb-hud-item--powerup #wb-hud-powerup {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 .wb-hud-item--identity #wb-hud-character,

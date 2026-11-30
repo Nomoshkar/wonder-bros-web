@@ -272,10 +272,13 @@ export class PlatformerScene extends Phaser.Scene {
   buildMovers() {
     this.movers = [];
     for (const definition of this.level.movers || []) {
-      const sprite = this.physics.add.sprite(definition.x + definition.w / 2, definition.y, 'tile_cloud')
-        .setOrigin(0.5, 0.5).setScale(definition.w / TILE, 1).setDepth(DEPTH.TERRAIN);
+      const useWideCloud = definition.w === TILE * 3;
+      const texture = useWideCloud ? 'tile_cloud_wide' : 'tile_cloud';
+      const sourceWidth = useWideCloud ? TILE * 3 : TILE;
+      const sprite = this.physics.add.sprite(definition.x + definition.w / 2, definition.y, texture)
+        .setOrigin(0.5, 0.5).setScale(definition.w / sourceWidth, 1).setDepth(DEPTH.TERRAIN);
       sprite.body.setAllowGravity(false).setImmovable(true);
-      sprite.body.setSize(TILE, 14, false);
+      sprite.body.setSize(sourceWidth, 14, false);
       sprite.body.setOffset(0, 1);
       const mover = { ...definition, sprite, originX: sprite.x, originY: sprite.y, phase: 0 };
       this.movers.push(mover);
@@ -287,7 +290,9 @@ export class PlatformerScene extends Phaser.Scene {
   buildCheckpoints() {
     this.checkpoints = [];
     for (const [index, definition] of (this.level.checkpoints || []).entries()) {
-      const art = this.add.image(definition.x, definition.y, 'decor_checkpoint').setOrigin(0.5, 1).setDepth(DEPTH.DECOR);
+      // The painted base stops slightly above the canvas edge; sink that
+      // transparent foot behind the terrain so the prop does not hover.
+      const art = this.add.image(definition.x, definition.y, 'decor_checkpoint').setOrigin(0.5, 0.972).setDepth(DEPTH.DECOR);
       const zone = this.add.zone(definition.x, definition.y - 36, 60, 72);
       this.physics.add.existing(zone, true);
       const checkpoint = { ...definition, art, zone, active: false, index };
@@ -298,21 +303,21 @@ export class PlatformerScene extends Phaser.Scene {
 
   buildSigns() {
     this.signs = (this.level.signs || []).map(definition => {
-      const art = this.add.image(definition.x, definition.y, 'decor_sign').setOrigin(0.5, 1).setDepth(DEPTH.DECOR);
+      const art = this.add.image(definition.x, definition.y, 'decor_sign').setOrigin(0.5, 0.964).setDepth(DEPTH.DECOR);
       return { ...definition, art };
     });
   }
 
   buildGoal() {
     const { x, y } = this.level.goal;
-    this.goalFlag = this.add.image(x, y, 'decor_goal').setOrigin(0.5, 1).setDepth(DEPTH.DECOR);
+    this.goalFlag = this.add.image(x, y, 'decor_goal').setOrigin(0.5, 0.981).setDepth(DEPTH.DECOR);
     const zone = this.add.zone(x, y - 80, 65, 160);
     this.physics.add.existing(zone, true);
     this.goalZone = zone;
     if (this.levelId === 5) {
       // Keep the 240px castle inside the right edge of the camera bounds.
       const castleX = Math.min(x + 150, this.worldWidth - 120);
-      this.castle = this.add.image(castleX, y, 'decor_castle').setOrigin(0.5, 1).setDepth(DEPTH.DECOR - 1);
+      this.castle = this.add.image(castleX, y, 'decor_castle').setOrigin(0.5, 0.96).setDepth(DEPTH.DECOR - 1);
     }
   }
 

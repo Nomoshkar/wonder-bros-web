@@ -991,8 +991,8 @@ function drawBowser(ctx, frame) {
     p.bezierCurveTo(8, 47, 15, 44, 19, 39);
     p.closePath();
   }, linear(ctx, 2, 31, 18, 45, [[0, '#8ce063'], [0.5, '#3fa247'], [1, '#1f6536']]), INK, 1.1);
-  polygon(ctx, [[2, 40], [-3, 44], [7, 44]], '#fff6d9', INK, 0.65);
-  polygon(ctx, [[8, 43], [5, 48], [13, 45]], '#fff6d9', INK, 0.65);
+  polygon(ctx, [[2, 40], [0, 44], [7, 44]], '#fff6d9', INK, 0.65);
+  polygon(ctx, [[8, 43], [5, 47], [13, 45]], '#fff6d9', INK, 0.65);
 
   // Thick legs and oversized clawed feet.
   for (let i = 0; i < 2; i++) {
@@ -1063,7 +1063,7 @@ function drawBowser(ctx, frame) {
     p.closePath();
   }, linear(ctx, 18, 2, 30, 12, [[0, '#ff7a63'], [0.5, '#dc3c3d'], [1, '#9d2333']]), INK, 1);
   polygon(ctx, [[13, 10], [8, 0], [20, 8]], '#fff7dc', INK, 0.95);
-  polygon(ctx, [[32, 8], [38, -1], [39, 11]], '#fff7dc', INK, 0.95);
+  polygon(ctx, [[32, 8], [38, 1], [39, 11]], '#fff7dc', INK, 0.95);
   eye(ctx, 22, 15, 3.3, 4.4, '#c8342f', 0.6, 0.15);
   eye(ctx, 31, 14.5, 3.3, 4.4, '#c8342f', 0.6, 0.15);
   brow(ctx, 17.8, 9.8, 25.2, 12.4, '#5c2a1c', 1.6, -0.9);
@@ -1897,8 +1897,10 @@ function drawCloud(ctx) {
 }
 
 function drawPipeTop(ctx) {
-  softShadow(ctx, 40, 39, 35, 2.5, 0.23);
-  roundedRect(ctx, 13, 20, 54, 20, 4, linear(ctx, 13, 20, 67, 40, [
+  softShadow(ctx, 40, 37, 35, 2, 0.23);
+  // Match the body tile exactly (x 11..69) so the rim does not overhang the
+  // first shaft tile by two pixels on each side.
+  roundedRect(ctx, 11, 20, 58, 20, 4, linear(ctx, 11, 20, 69, 40, [
     [0, '#1f743e'], [0.25, '#54c65a'], [0.5, '#36a94a'], [0.82, '#237b40'], [1, '#195d37']
   ]), INK, 1.1);
   roundedRect(ctx, 2, 5, 76, 25, 10, linear(ctx, 3, 5, 77, 29, [
@@ -2006,6 +2008,14 @@ export function generateTerrainTextures(scene) {
   add('tile_used', TILE, TILE, drawUsedBlock);
   add('tile_stone', TILE, TILE, drawStone);
   add('tile_cloud', TILE, 16, drawCloud);
+  const wideCloud = makeCanvas(TILE * 3, 16);
+  for (let index = 0; index < 3; index++) {
+    wideCloud.ctx.save();
+    wideCloud.ctx.translate(index * TILE, 0);
+    drawCloud(wideCloud.ctx);
+    wideCloud.ctx.restore();
+  }
+  addTexture(scene, 'tile_cloud_wide', wideCloud.element, TILE * 3, 16);
   add('tile_pipe_top', TILE * 2, TILE, drawPipeTop);
   add('tile_pipe_body', TILE * 2, TILE, drawPipeBody);
   add('tile_lava', TILE, TILE, drawLava);

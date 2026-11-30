@@ -253,11 +253,12 @@ function waveCrests(g, y, width, color, alpha) {
   }
 }
 
-function addMotes(scene, worldWidth, color, count) {
+function addMotes(scene, worldWidth, color, count, minY = 90) {
   const motes = [];
+  const floor = Math.max(40, Math.min(minY, 400));
   for (let index = 0; index < count; index++) {
     const x = 80 + Math.random() * (worldWidth - 160);
-    const y = 90 + Math.random() * 330;
+    const y = floor + Math.random() * (420 - floor);
     const mote = scene.add.circle(x, y, 1.5 + Math.random() * 1.8, color, 0.18 + Math.random() * 0.25).setDepth(DEPTH.DECOR - 1);
     const tween = scene.tweens.add({
       targets: mote, y: y - 20 - Math.random() * 25, alpha: 0.05,
@@ -288,34 +289,52 @@ export function createBackdrop(scene, themeName, worldWidth) {
   const near = scene.add.graphics().setDepth(DEPTH.BACKGROUND + 3).setScrollFactor(0.52);
 
   if (themeName === 'meadow') {
-    for (let x = -100; x < worldWidth + 500; x += 390) mountain(far, x + 150, 440, 430, 175 + (x % 3) * 22, '#b9e2e4', palette.far);
+    for (let x = -100, i = 0; x < worldWidth + 500; x += 390, i++) {
+      mountain(far, x + 150, 440, 430, 175 + (i % 3) * 22, '#b9e2e4', palette.far);
+    }
     smoothHill(mid, 458, worldWidth + 500, '#78b68b', '#3e8e62', 160, 92);
     smoothHill(near, 505, worldWidth + 700, '#4ca95e', '#226f47', 520, 78);
-    for (let x = 50; x < worldWidth + 400; x += 165) tree(near, x, 486 + Math.sin(x * 0.01) * 9, 0.72 + (x % 4) * 0.06, palette);
-    for (let x = 110; x < worldWidth + 500; x += 490) cloud(far, x, 82 + (x % 130), 0.8 + (x % 3) * 0.12, 0.92);
+    for (let x = 50, i = 0; x < worldWidth + 400; x += 165, i++) {
+      tree(near, x, 486 + Math.sin(x * 0.01) * 9, 0.72 + (i % 4) * 0.06, palette);
+    }
+    for (let x = 110, i = 0; x < worldWidth + 500; x += 490, i++) {
+      cloud(far, x, 82 + (i * 37) % 130, 0.8 + (i % 3) * 0.12, 0.92);
+    }
     scene.ambientMotes = addMotes(scene, worldWidth, 0xfff2b0, 14);
   } else if (themeName === 'sky') {
     // High-altitude cloud sea with drifting islands instead of a generic
     // mountain horizon, so the sky world never reads like the ocean level.
-    for (let x = -140; x < worldWidth + 500; x += 300) cloud(far, x, 300 + (x % 90), 1.3, 0.34);
-    for (let x = 120; x < worldWidth + 500; x += 620) skyIsland(far, x, 236 + (x % 100), 0.72, 0.62, false);
-    for (let x = -100; x < worldWidth + 500; x += 280) cloud(mid, x, 424 + (x % 70), 1.05, 0.52);
-    for (let x = 70; x < worldWidth + 520; x += 540) skyIsland(mid, x, 320 + (x % 80), 1.0, 1, true);
-    for (let x = 260; x < worldWidth + 400; x += 700) skyIsland(near, x, 168 + (x % 60), 0.5, 0.6, false);
-    for (let x = 130; x < worldWidth + 500; x += 520) cloud(far, x, 78 + (x % 100), 0.9, 0.92);
+    for (let x = -140, i = 0; x < worldWidth + 500; x += 300, i++) {
+      cloud(far, x, 300 + (i * 37) % 90, 1.3, 0.34);
+    }
+    for (let x = 120, i = 0; x < worldWidth + 500; x += 620, i++) {
+      skyIsland(far, x, 236 + (i * 53) % 100, 0.72, 0.62, false);
+    }
+    for (let x = -100, i = 0; x < worldWidth + 500; x += 280, i++) {
+      cloud(mid, x, 424 + (i * 29) % 70, 1.05, 0.52);
+    }
+    for (let x = 70, i = 0; x < worldWidth + 520; x += 540, i++) {
+      skyIsland(mid, x, 320 + (i * 47) % 80, 1.0, 1, true);
+    }
+    for (let x = 260, i = 0; x < worldWidth + 400; x += 700, i++) {
+      skyIsland(near, x, 168 + (i * 31) % 60, 0.5, 0.6, false);
+    }
+    for (let x = 130, i = 0; x < worldWidth + 500; x += 520, i++) {
+      cloud(far, x, 78 + (i * 43) % 100, 0.9, 0.92);
+    }
     near.lineStyle(2, 0x3f6f8e, 0.32);
-    for (let x = 220; x < worldWidth + 400; x += 760) {
-      bird(near, x, 186 + (x % 80), 0.8, 0x3f6f8e, 0.34);
-      bird(near, x + 48, 206 + (x % 70), 0.6, 0x3f6f8e, 0.26);
+    for (let x = 220, i = 0; x < worldWidth + 400; x += 760, i++) {
+      bird(near, x, 186 + (i * 43) % 80, 0.8, 0x3f6f8e, 0.34);
+      bird(near, x + 48, 206 + (i * 37) % 70, 0.6, 0x3f6f8e, 0.26);
     }
     scene.ambientMotes = addMotes(scene, worldWidth, 0xffffff, 18);
   } else if (themeName === 'cavern') {
     far.fillGradientStyle(palette.far, palette.far, palette.mountain, palette.mountain, 1);
     far.fillRect(-200, 0, worldWidth + 600, 250);
-    for (let x = -40; x < worldWidth + 400; x += 150) {
+    for (let x = -40, i = 0; x < worldWidth + 400; x += 150, i++) {
       far.fillGradientStyle(palette.mountain, palette.mountain, palette.hill, palette.hill, 1);
       far.beginPath();
-      far.moveTo(x - 45, 0); far.lineTo(x + 45, 0); far.lineTo(x + 12, 125 + (x % 130)); far.closePath(); far.fillPath();
+      far.moveTo(x - 45, 0); far.lineTo(x + 45, 0); far.lineTo(x + 12, 125 + (i * 53) % 130); far.closePath(); far.fillPath();
     }
     mid.fillStyle(palette.light, 0.055);
     for (let x = 210; x < worldWidth + 400; x += 540) {
@@ -323,22 +342,28 @@ export function createBackdrop(scene, themeName, worldWidth) {
       mid.fillTriangle(x + 35, 0, x + 110, 0, x - 40, 520);
     }
     smoothHill(mid, 500, worldWidth + 500, '#45406d', '#252144', 20, 120);
-    for (let x = 80; x < worldWidth + 300; x += 250) crystal(mid, x, 486, 0.7 + (x % 3) * 0.16, x % 500 ? 0x8c72d8 : 0x4ac8c3);
-    scene.ambientMotes = addMotes(scene, worldWidth, 0xc7a6ff, 22);
+    for (let x = 80, i = 0; x < worldWidth + 300; x += 250, i++) {
+      crystal(mid, x, 486, 0.7 + (i % 3) * 0.16, i % 4 ? 0x8c72d8 : 0x4ac8c3);
+    }
+    scene.ambientMotes = addMotes(scene, worldWidth, 0xc7a6ff, 22, 210);
   } else if (themeName === 'ocean') {
     // Sunset lagoon: sea stacks, reef silhouettes and coral replace the
     // daytime cloud cards used by the sky world.
-    for (let x = -80; x < worldWidth + 600; x += 430) seaStack(far, x + 110, 505, 300, 190 + (x % 3) * 24, 0x2f7f95, 0x164957, 0.7);
+    for (let x = -80, i = 0; x < worldWidth + 600; x += 430, i++) {
+      seaStack(far, x + 110, 505, 300, 190 + (i % 3) * 24, 0x2f7f95, 0x164957, 0.7);
+    }
     smoothHill(mid, 500, worldWidth + 500, '#2b8794', '#145b6c', 110, 62);
-    for (let x = 40; x < worldWidth + 500; x += 340) seaStack(mid, x, 505, 170, 118 + (x % 4) * 18, 0x3b8f9c, 0x145260, 0.92);
+    for (let x = 40, i = 0; x < worldWidth + 500; x += 340, i++) {
+      seaStack(mid, x, 505, 170, 118 + (i % 4) * 18, 0x3b8f9c, 0x145260, 0.92);
+    }
     fishSchool(far, 250, 292, 0.9, 0xffd9a1, 0.32);
     fishSchool(far, 1180, 246, 0.7, 0xffd9a1, 0.24);
     fishSchool(far, 2380, 304, 0.8, 0xffd9a1, 0.28);
     near.fillGradientStyle(palette.hill, palette.hill, palette.near, palette.near, 0.95);
     near.fillRect(-100, 512, worldWidth + 500, 90);
     waveCrests(near, 514, worldWidth, 0xffffff, 0.28);
-    for (let x = 80; x < worldWidth + 400; x += 260) {
-      coralFan(near, x, 524, 1.05 + (x % 3) * 0.1, x % 2 ? 0xff9b7f : 0xffc27a, 0.55);
+    for (let x = 80, i = 0; x < worldWidth + 400; x += 260, i++) {
+      coralFan(near, x, 524, 1.05 + (i % 3) * 0.1, i % 2 ? 0xff9b7f : 0xffc27a, 0.55);
     }
     scene.ambientMotes = addMotes(scene, worldWidth, 0xffe0a8, 16);
   } else {
@@ -358,7 +383,7 @@ export function createBackdrop(scene, themeName, worldWidth) {
     mid.fillStyle(palette.light, 0.06);
     for (let x = 170; x < worldWidth + 400; x += 390) mid.fillTriangle(x, 0, x + 80, 0, x - 140, 540);
     smoothHill(near, 520, worldWidth + 500, '#4b3040', '#241b2b', 60, 45);
-    scene.ambientMotes = addMotes(scene, worldWidth, 0xffa65e, 24);
+    scene.ambientMotes = addMotes(scene, worldWidth, 0xffa65e, 24, 210);
   }
 
   // Soft cinematic edge shading, kept subtle so hazards retain full contrast.

@@ -15,9 +15,14 @@ export class BootScene extends Phaser.Scene {
         description: CHARACTER_STATS[id].trait,
         color,
         stats: {
-          speed: Math.max(1, Math.round(CHARACTER_STATS[id].speed / 65)),
-          jump: Math.max(1, Math.round(Math.abs(CHARACTER_STATS[id].jump) / 160)),
-          handling: id === 'luigi' ? 3 : 4
+          // Normalize each real gameplay stat across its actual campaign range
+          // so the character-select bars can distinguish heroes.
+          speed: Math.max(1, Math.min(5, Math.round(
+            1 + 4 * (CHARACTER_STATS[id].speed - 220) / (305 - 220)))),
+          jump: Math.max(1, Math.min(5, Math.round(
+            1 + 4 * (Math.abs(CHARACTER_STATS[id].jump) - 565) / (700 - 565)))),
+          handling: Math.max(1, Math.min(5, Math.round(
+            1 + 4 * (305 - CHARACTER_STATS[id].speed) / (305 - 220))))
         }
       }));
       window.gameArtwork = portraits;
