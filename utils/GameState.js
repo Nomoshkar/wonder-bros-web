@@ -159,7 +159,10 @@ export function startRun(character = 'mario') {
     levelTimes: {},
     started: true
   });
-  clearContinue();
+  // Starting a new run replaces the old save with a valid level-1 checkpoint.
+  // Clearing storage first would leave no resumable run if the tab closed
+  // before the player reached the first checkpoint.
+  saveCheckpoint(1, 80, 500);
   return gameState;
 }
 

@@ -37,6 +37,7 @@ export const AudioManager = (() => {
   let nextNoteTime = 0;          // audio-context seconds
   let stepIndex = 0;             // 16th-note step counter
   let activeTrack = null;        // the resolved track table for currentTrack
+  const noiseBuffers = new Map();
 
   // --- Low-level init (called lazily / on first user gesture) ---
   function _ensureContext() {
@@ -67,7 +68,10 @@ export const AudioManager = (() => {
 
   function resume() {
     _ensureContext();
-    if (ctx && ctx.state === 'suspended') {
+    // Safari can leave an AudioContext in the non-standard "interrupted"
+    // state after Siri, a call or an alarm. Treat any non-running state as
+    // resumable so audio does not stay dead for the rest of the session.
+    if (ctx && ctx.state !== 'running') {
       ctx.resume().catch(() => {});
     }
   }
@@ -110,10 +114,14 @@ export const AudioManager = (() => {
   };
 
   function _noiseBuffer(dur) {
-    const len = Math.floor(ctx.sampleRate * dur);
+    const key = dur.toFixed(3);
+    const cached = noiseBuffers.get(key);
+    if (cached) return cached;
+    const len = Math.max(1, Math.floor(ctx.sampleRate * dur));
     const buf = ctx.createBuffer(1, len, ctx.sampleRate);
     const data = buf.getChannelData(0);
     for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / len);
+    noiseBuffers.set(key, buf);
     return buf;
   }
 
@@ -277,6 +285,7 @@ export const AudioManager = (() => {
   const SCHEDULE_INTERVAL = 25;   // ms timer
 
   function _scheduleStep(track, stepTime, step) {
+    if (!ctx || muted) return;
     // We expand notes into a flat 16th-note grid lazily once.
     if (!track._leadGrid) {
       track._leadGrid = _expandGrid(track.lead);
@@ -336,15 +345,16 @@ export const AudioManager = (() => {
 
   function _scheduler() {
     if (!ctx || !activeTrack) return;
-    // Background tabs throttle intervals. Skip an overdue backlog instead of
-    // bursting every missed note when the player returns.
-    if (nextNoteTime < ctx.currentTime - 0.5) {
-      nextNoteTime = ctx.currentTime + 0.05;
-      stepIndex = 0;
+    const secPer16 = (60 / activeTrack.bpm) / 4;
+    // Background tabs throttle intervals. Drop overdue beats instead of
+    // scheduling a burst of past notes, and preserve the melody position.
+    if (nextNoteTime < ctx.currentTime - SCHEDULE_AHEAD) {
+      const skipped = Math.max(1, Math.ceil((ctx.currentTime - nextNoteTime) / secPer16));
+      stepIndex += skipped;
+      nextNoteTime += skipped * secPer16;
     }
     while (nextNoteTime < ctx.currentTime + SCHEDULE_AHEAD) {
       _scheduleStep(activeTrack, nextNoteTime, stepIndex);
-      const secPer16 = (60 / activeTrack.bpm) / 4;
       nextNoteTime += secPer16;
       stepIndex++;
     }
@@ -383,12 +393,22 @@ export const AudioManager = (() => {
 
   function setMusicVolume(v) {
     _musicVolume = Math.max(0, Math.min(1, v));
-    if (musicGain && ctx) musicGain.gain.setTargetAtTime(_musicVolume, ctx.currentTime, 0.05);
+    if (!musicGain || !ctx) return;
+    // Cancel the track's pending fade-in/out ramp; otherwise it would pull the
+    // gain back to the old volume after this target value was applied.
+    const now = ctx.currentTime;
+    musicGain.gain.cancelScheduledValues(now);
+    musicGain.gain.setValueAtTime(musicGain.gain.value, now);
+    musicGain.gain.setTargetAtTime(_musicVolume, now, 0.05);
   }
 
   function setSfxVolume(v) {
     _sfxVolume = Math.max(0, Math.min(1, v));
-    if (sfxGain && ctx) sfxGain.gain.setTargetAtTime(_sfxVolume, ctx.currentTime, 0.05);
+    if (!sfxGain || !ctx) return;
+    const now = ctx.currentTime;
+    sfxGain.gain.cancelScheduledValues(now);
+    sfxGain.gain.setValueAtTime(sfxGain.gain.value, now);
+    sfxGain.gain.setTargetAtTime(_sfxVolume, now, 0.05);
   }
 
   function muteAll(m) {
