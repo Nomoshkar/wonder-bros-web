@@ -28,8 +28,13 @@ function applySettings() {
   if (Number.isFinite(gameState.lives) && gameState.lives > 0) {
     gameState.lives = Math.min(gameState.maxLives, Math.max(1, gameState.lives));
   }
-  document.documentElement.classList.toggle('reduce-motion', settings.reducedMotion);
+  const prefersReducedMotion = settings.reducedMotion
+    || Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+  document.documentElement.classList.toggle('reduce-motion', prefersReducedMotion);
   document.documentElement.classList.toggle('high-contrast', settings.highContrast);
+  // Keep the DOM shell's controls in sync when settings arrive from an embed,
+  // the console, another tab hook or a gamepad shortcut.
+  window.dispatchEvent(new CustomEvent('game:settings', { detail: { settings } }));
 }
 
 applySettings();
@@ -77,7 +82,9 @@ function togglePause() {
 }
 
 window.addEventListener('game:command', event => {
-  const { action, payload = {} } = event.detail || {};
+  const detail = event.detail && typeof event.detail === 'object' ? event.detail : {};
+  const action = detail.action;
+  const payload = detail.payload && typeof detail.payload === 'object' ? detail.payload : {};
   switch (action) {
     case 'start': {
       const character = startRun(payload.character).character;
@@ -141,17 +148,29 @@ window.addEventListener('game:command', event => {
       input.runToggle = payload.enabled !== undefined ? !!payload.enabled : !input.runToggle;
       window.dispatchEvent(new CustomEvent('game:run-toggle', { detail: { enabled: input.runToggle } }));
       break;
-    case 'fullscreen':
-      if (document.fullscreenElement) {
-        document.exitFullscreen?.().then(focusGame).catch(() => {});
-      } else if (document.documentElement.requestFullscreen) {
-        document.documentElement.requestFullscreen().then(focusGame).catch(() => {
+    case 'fullscreen': {
+      const root = document.documentElement;
+      const fullscreenElement = document.fullscreenElement || document.webkitFullscreenElement;
+      const request = root.requestFullscreen || root.webkitRequestFullscreen;
+      const exit = document.exitFullscreen || document.webkitExitFullscreen;
+      if (fullscreenElement && exit) {
+        Promise.resolve(exit.call(document)).then(focusGame).catch(focusGame);
+      } else if (request) {
+        try {
+          Promise.resolve(request.call(root)).then(focusGame).catch(() => {
+            focusGame();
+            ui.showToast('Fullscreen is not available in this browser', 'warning');
+          });
+        } catch (error) {
+          focusGame();
           ui.showToast('Fullscreen is not available in this browser', 'warning');
-        });
+        }
       } else {
+        focusGame();
         ui.showToast('Fullscreen is not available in this browser', 'warning');
       }
       break;
+    }
     default:
       break;
   }
@@ -179,7 +198,9 @@ window.addEventListener('pagehide', () => {
 
 window.addEventListener('pageshow', event => {
   if (!event.persisted) return;
-  AudioManager.music(activeScene()?.level?.music || 'menu');
+  const scene = activeScene();
+  const levelRunning = Boolean(scene && (scene.scene.isActive() || scene.scene.isPaused()));
+  AudioManager.music(levelRunning ? (scene.level?.music || 'menu') : 'menu');
 });
 
 window.gameCommands = {

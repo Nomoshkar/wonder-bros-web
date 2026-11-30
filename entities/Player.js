@@ -56,7 +56,11 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
   get isInvincible() { return this.scene.time.now < this.invincibleUntil || this.scene.time.now < this.starUntil || this.scene.time.now < this.spinUntil; }
   get isStar() { return this.scene.time.now < this.starUntil; }
   get canShoot() { return this.scene.time.now < this.fireUntil; }
-  get magnetRange() { return this.stats.special === 'longreach' ? 110 : (this.scene.time.now < this.magnetUntil ? 170 : 0); }
+  get magnetRange() {
+    const innate = this.stats.special === 'longreach' ? 110 : 0;
+    const bell = this.scene.time.now < this.magnetUntil ? 170 : 0;
+    return Math.max(innate, bell);
+  }
 
   control(input, time, delta) {
     if (!this.active || !this.body) return;
@@ -148,18 +152,19 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
   }
 
   updatePowerState(time) {
+    const reducedMotion = this.scene.reducedMotion;
     const shieldFlashing = time < this.shieldFlashUntil;
     // The shield-break flash owns the tint until its window expires; do not let
     // the invincibility/shadow branch clear or overwrite it on the next frame.
     if (shieldFlashing) this.setTint(0x9eeaff);
     if (this.isInvincible && !this.isStar && time < this.invincibleUntil) {
-      if (!shieldFlashing && settings.reducedMotion) this.setTint(0xffe28a);
-      else if (!settings.reducedMotion) this.setAlpha(Math.sin(time * 0.035) > 0 ? 1 : 0.45);
+      if (!shieldFlashing && reducedMotion) this.setTint(0xffe28a);
+      else if (!reducedMotion) this.setAlpha(Math.sin(time * 0.035) > 0 ? 1 : 0.45);
     } else {
       this.setAlpha(1);
       if (!this.isStar && !shieldFlashing) this.clearTint();
     }
-    if (this.isStar) this.setTint(settings.reducedMotion ? 0xffe28a : (Math.floor(time / 90) % 2 ? 0xffdf4d : 0xffffff));
+    if (this.isStar) this.setTint(reducedMotion ? 0xffe28a : (Math.floor(time / 90) % 2 ? 0xffdf4d : 0xffffff));
   }
 
   updateAnimation(direction, running) {
@@ -205,11 +210,22 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     this.scene.showPowerup('Super bell', 'Coins come to you', duration);
   }
 
+  clearPowerups() {
+    this.shield = false;
+    this.petalGuard = false;
+    this.starUntil = 0;
+    this.fireUntil = 0;
+    this.magnetUntil = 0;
+    this.shieldFlashUntil = 0;
+  }
+
   hurt() {
     if (this.isInvincible) return 'invincible';
     if (this.shield || this.petalGuard) {
-      this.shield = false;
-      this.petalGuard = false;
+      // A mushroom guard and Daisy's petal guard are separate protective
+      // layers. A single hit must consume only the outermost layer.
+      if (this.shield) this.shield = false;
+      else this.petalGuard = false;
       this.invincibleUntil = this.scene.time.now + 1800;
       this.shieldFlashUntil = this.invincibleUntil;
       this.setVelocityY(-260);

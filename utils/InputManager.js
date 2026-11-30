@@ -17,7 +17,8 @@ const GAMEPAD_BUTTONS = {
   jump: [0],
   action: [2, 1],
   run: [7, 5],
-  down: [14]
+  // Standard mapping: 13 is D-pad down (14 is left).
+  down: [13]
 };
 
 const AXIS_DEADZONE = 0.24;
@@ -97,6 +98,7 @@ export class InputManager {
       if (GAMEPAD_BUTTONS[action]?.some(index => pad.buttons[index]?.pressed)) return true;
       if (action === 'left' && (pad.buttons[14]?.pressed || pad.axes[0] < -AXIS_DEADZONE)) return true;
       if (action === 'right' && (pad.buttons[15]?.pressed || pad.axes[0] > AXIS_DEADZONE)) return true;
+      if (action === 'down' && pad.axes[1] > AXIS_DEADZONE) return true;
     }
     return false;
   }

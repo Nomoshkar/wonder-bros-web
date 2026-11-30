@@ -115,10 +115,11 @@ export class GameUI {
         this._input = null;
         this._pointers = new Map();
         this._runToggled = false;
+        this._suppressRunClickUntil = 0;
         this._timers = new Set();
         this._eventController = typeof AbortController === 'function' ? new AbortController() : null;
         this._coarseQuery = typeof window.matchMedia === 'function'
-            ? window.matchMedia('(pointer: coarse)')
+            ? window.matchMedia('(any-pointer: coarse)')
             : null;
         this._motionQuery = typeof window.matchMedia === 'function'
             ? window.matchMedia('(prefers-reduced-motion: reduce)')
@@ -776,7 +777,9 @@ export class GameUI {
 
     /** Apply settings supplied by the game without echoing a command back. */
     applySettings(settings = {}) {
-        this._mergeSettings(settings);
+        // Normalize external game settings first so aliases such as
+        // musicVolume/music and assist/assistMode still win over stale UI values.
+        this._mergeSettings(this._normalizeSettings(settings));
     }
 
     getSettings() {
@@ -1135,11 +1138,9 @@ export class GameUI {
 
     _toggleFullscreen() {
         // Fullscreen is a game command, like pause and restart. The command
-        // handler owns the browser request/rejection; this shell tracks the
-        // resulting fullscreenchange state and handles unsupported browsers.
+        // handler owns the browser request/rejection and shows the single
+        // unsupported-browser toast; this shell only tracks the resulting state.
         this._dispatch('fullscreen');
-        const request = document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen;
-        if (!request) this.showToast('Fullscreen is not available in this browser.', 'error');
     }
 
     _isFullscreen() {
@@ -1254,7 +1255,8 @@ export class GameUI {
     }
 
     _applySettingsToDOM() {
-        document.documentElement.classList.toggle('reduce-motion', this._settings.reducedMotion);
+        document.documentElement.classList.toggle('reduce-motion',
+            this._settings.reducedMotion || Boolean(this._motionQuery?.matches));
         document.documentElement.classList.toggle('high-contrast', this._settings.highContrast);
         this._app.style.setProperty('--control-size', this._settings.controlSize === 'large' ? '76px' : '64px');
         this._app.classList.toggle('is-left-handed', this._settings.handedness === 'left');
@@ -1321,6 +1323,7 @@ export class GameUI {
         const action = button.dataset.touchControl;
         if (action === 'run') {
             this._toggleRun();
+            this._suppressRunClickUntil = performance.now() + 400;
             return;
         }
         if (this._pointers.has(event.pointerId)) return;
@@ -1343,6 +1346,9 @@ export class GameUI {
         const action = button.dataset.touchControl;
         if (action === 'run') {
             this._toggleRun();
+            // Space/Enter on a focused button also emits a click. Suppress
+            // that synthetic click so keyboard activation toggles exactly once.
+            this._suppressRunClickUntil = performance.now() + 400;
             return;
         }
         button.classList.add('is-held');
@@ -1375,7 +1381,10 @@ export class GameUI {
 
     _releaseAllPointers() {
         Array.from(this._pointers.keys()).forEach((pointerId) => this._releasePointer(pointerId));
-        this._touchDeck.querySelectorAll('.is-held').forEach((button) => button.classList.remove('is-held'));
+        this._touchDeck.querySelectorAll('.is-held').forEach((button) => {
+            this._input?.setVirtual(button.dataset.touchControl, false);
+            button.classList.remove('is-held');
+        });
     }
 
     _toggleRun() {
@@ -1409,6 +1418,14 @@ export class GameUI {
 
     _setPlayingView(playing) {
         this._playing = playing;
+        // A toast or level card from the previous run must not stay over a new
+        // level, the game-over dialog or the character-select screen.
+        this._clearTimer('_toastTimer');
+        this._toast.hidden = true;
+        this._clearTimer('_levelCardTimer');
+        this._levelCard.hidden = true;
+        this._clearTimer('_checkpointTimer');
+        this._checkpointBanner.hidden = true;
         document.body.classList.toggle('is-playing', playing);
         this._app.classList.toggle('is-playing', playing);
         if (!playing) this._releaseAllPointers();
@@ -1652,9 +1669,12 @@ export class GameUI {
             button.addEventListener('contextmenu', (event) => event.preventDefault());
             if (button.dataset.touchControl === 'run') {
                 button.addEventListener('click', (event) => {
-                    // Pointer input toggles on pointerdown; this path supports
-                    // keyboard and assistive-technology activation.
-                    if (event.detail === 0) this._toggleRun();
+                    // Pointer input toggles on pointerdown and keyboard input
+                    // toggles on keydown; this path supports assistive-technology
+                    // activation that produces only a click.
+                    if (event.detail !== 0) return;
+                    if (performance.now() < this._suppressRunClickUntil) return;
+                    this._toggleRun();
                 });
             }
         });

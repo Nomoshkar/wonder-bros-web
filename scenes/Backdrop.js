@@ -265,7 +265,9 @@ function addMotes(scene, worldWidth, color, count) {
       delay: Math.random() * 1800
     });
     // Keep the objects alive so turning reduced motion off can restore them.
-    if (settings.reducedMotion) {
+    const reducedMotion = settings.reducedMotion
+      || Boolean(globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+    if (reducedMotion) {
       tween.pause();
       mote.setVisible(false);
     }

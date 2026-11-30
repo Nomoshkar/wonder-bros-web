@@ -1,5 +1,7 @@
 /** Persistent settings, records and resumable run state. Storage is optional. */
 
+import { getLevel } from '../config/levels.js';
+
 const PREFIX = 'superWonderBros_v3_';
 const DEFAULT_SETTINGS = Object.freeze({
   musicVolume: 0.28,
@@ -41,6 +43,43 @@ function finiteNumber(value, fallback, min, max) {
   return Number.isFinite(value) ? Math.max(min, Math.min(max, value)) : fallback;
 }
 
+function isRecord(value) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function volume(value, fallback) {
+  if (value == null || value === '') return fallback;
+  let number = Number(value);
+  if (!Number.isFinite(number)) return fallback;
+  if (number > 1) number /= 100;
+  return Math.max(0, Math.min(1, number));
+}
+
+function booleanSetting(value, fallback = false) {
+  if (typeof value === 'boolean') return value;
+  if (value === 1 || value === '1' || value === 'true' || value === 'on') return true;
+  if (value === 0 || value === '0' || value === 'false' || value === 'off') return false;
+  return fallback;
+}
+
+function sanitizeSettings(source = {}) {
+  const input = isRecord(source) ? source : {};
+  return {
+    musicVolume: volume(input.musicVolume ?? input.music, DEFAULT_SETTINGS.musicVolume),
+    sfxVolume: volume(input.sfxVolume ?? input.sfx, DEFAULT_SETTINGS.sfxVolume),
+    muted: booleanSetting(input.muted, DEFAULT_SETTINGS.muted),
+    reducedMotion: booleanSetting(input.reducedMotion, DEFAULT_SETTINGS.reducedMotion),
+    screenShake: booleanSetting(input.screenShake, DEFAULT_SETTINGS.screenShake),
+    highContrast: booleanSetting(input.highContrast, DEFAULT_SETTINGS.highContrast),
+    assistMode: booleanSetting(input.assistMode ?? input.assist, DEFAULT_SETTINGS.assistMode),
+    showTouch: input.showTouch === true ? 'on' : input.showTouch === false ? 'off'
+      : (['auto', 'on', 'off'].includes(input.showTouch) ? input.showTouch : DEFAULT_SETTINGS.showTouch),
+    controlSize: input.controlSize === 'large' ? 'large' : 'comfortable',
+    handedness: input.handedness === 'left' ? 'left' : 'right',
+    autoDash: booleanSetting(input.autoDash, DEFAULT_SETTINGS.autoDash)
+  };
+}
+
 // Lets the DOM shell refresh its Continue button without a page reload.
 function notifySaveUpdated() {
   if (typeof window === 'undefined' || typeof window.dispatchEvent !== 'function') return;
@@ -48,41 +87,41 @@ function notifySaveUpdated() {
   window.dispatchEvent(new CustomEvent('game:save-updated'));
 }
 
-export const settings = {
+const osReducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches || false;
+const storedSettings = read('settings', {});
+export const settings = sanitizeSettings({
   ...DEFAULT_SETTINGS,
-  reducedMotion: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches || false,
-  ...read('settings', {})
-};
+  reducedMotion: osReducedMotion,
+  ...(isRecord(storedSettings) ? storedSettings : {})
+});
+write('settings', settings);
 
 export function updateSettings(patch) {
-  const next = { ...settings };
-  if ('musicVolume' in patch) next.musicVolume = finiteNumber(Number(patch.musicVolume), 0.28, 0, 1);
-  if ('sfxVolume' in patch) next.sfxVolume = finiteNumber(Number(patch.sfxVolume), 0.55, 0, 1);
-  for (const key of ['muted', 'reducedMotion', 'screenShake', 'highContrast', 'assistMode', 'autoDash']) {
-    if (key in patch) next[key] = !!patch[key];
-  }
-  if (['auto', 'on', 'off'].includes(patch.showTouch)) next.showTouch = patch.showTouch;
-  if (['comfortable', 'large'].includes(patch.controlSize)) next.controlSize = patch.controlSize;
-  if (['right', 'left'].includes(patch.handedness)) next.handedness = patch.handedness;
-  Object.assign(settings, next);
+  const source = isRecord(patch) ? { ...patch } : {};
+  // Accept the short names used by the DOM shell and older embeds.
+  if (source.musicVolume == null && source.music != null) source.musicVolume = source.music;
+  if (source.sfxVolume == null && source.sfx != null) source.sfxVolume = source.sfx;
+  if (source.showTouch == null && source.touchControls != null) source.showTouch = source.touchControls;
+  if (source.assistMode == null && source.assist != null) source.assistMode = source.assist;
+  Object.assign(settings, sanitizeSettings({ ...settings, ...source }));
   write('settings', settings);
   return settings;
 }
 
 export function resetSettings() {
-  Object.assign(settings, DEFAULT_SETTINGS, {
-    reducedMotion: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches || false
-  });
+  Object.assign(settings, sanitizeSettings({
+    ...DEFAULT_SETTINGS,
+    reducedMotion: osReducedMotion
+  }));
   write('settings', settings);
   return settings;
 }
 
-Object.assign(settings, updateSettings({ ...settings }));
-
+const storedBestTimes = read('bestTimes', {});
 export const records = {
   highScore: finiteNumber(read('highScore', 0), 0, 0, 999999999),
   unlockedLevel: finiteNumber(read('unlockedLevel', 1), 1, 1, 5),
-  bestTimes: read('bestTimes', {}) || {}
+  bestTimes: isRecord(storedBestTimes) ? { ...storedBestTimes } : {}
 };
 
 export const gameState = {
@@ -165,9 +204,10 @@ export function saveCheckpoint(level, x, y) {
 
 export function getContinue() {
   const data = read('continue', null);
-  if (!data || data.version !== 3 || !CHARACTER_IDS.includes(data.character)) return null;
+  if (!isRecord(data) || data.version !== 3 || !CHARACTER_IDS.includes(data.character)) return null;
   if (!Number.isInteger(data.level) || data.level < 1 || data.level > 5) return null;
-  if (!Number.isFinite(data.x) || data.x < 0 || data.x > 5000) return null;
+  const level = getLevel(data.level);
+  if (!Number.isFinite(data.x) || data.x < -40 || data.x > level.width + 40) return null;
   if (!Number.isFinite(data.y) || data.y < -200 || data.y > 800) return null;
   return data;
 }
@@ -189,8 +229,10 @@ export function restoreContinue() {
     elapsedMs: finiteNumber(data.elapsedMs, 0, 0, 999999999),
     powerup: null,
     checkpoint: { level, x: data.x, y: data.y },
-    collected: new Set(Array.isArray(data.collected) ? data.collected : []),
-    levelTimes: data.levelTimes && typeof data.levelTimes === 'object' ? data.levelTimes : {},
+    collected: new Set(Array.isArray(data.collected)
+      ? data.collected.filter(id => typeof id === 'string')
+      : []),
+    levelTimes: isRecord(data.levelTimes) ? { ...data.levelTimes } : {},
     started: true
   });
   return true;
@@ -206,12 +248,17 @@ export function clearContinue() {
 }
 
 export function completeLevel(level, elapsedMs) {
-  const previous = Number(records.bestTimes[level]) || Infinity;
-  if (elapsedMs < previous) {
-    records.bestTimes[level] = elapsedMs;
+  if (!isRecord(records.bestTimes)) records.bestTimes = {};
+  const time = finiteNumber(Number(elapsedMs), 0, 0, 999999999);
+  const previous = Number(records.bestTimes[level]);
+  // A stored zero is still a real best time; the old `|| Infinity` treated it
+  // as missing and allowed any later, slower run to overwrite it.
+  const best = Number.isFinite(previous) && previous >= 0 ? previous : Infinity;
+  if (time < best) {
+    records.bestTimes[level] = time;
     write('bestTimes', records.bestTimes);
   }
-  gameState.levelTimes[level] = elapsedMs;
+  gameState.levelTimes[level] = time;
   records.unlockedLevel = Math.max(records.unlockedLevel, Math.min(5, level + 1));
   write('unlockedLevel', records.unlockedLevel);
   if (level < 5) saveCheckpoint(level + 1, 80, 500);

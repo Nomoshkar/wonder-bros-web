@@ -83,7 +83,9 @@ export const LEVELS = [
       block(720, 360, 'question', 'fireflower'),
       block(1200, 330, 'question', 'mushroom'),
       block(2020, 360, 'question', 'star'),
-      platform(720, 410, 100), platform(1460, 410, 120),
+      // Keep the lower route clear: a 48px-tall hero cannot stand on a lift
+      // whose surface is only 10px below the question block above it.
+      platform(780, 410, 100), platform(1460, 410, 120),
       platform(2100, 410, 120), platform(2780, 400, 160, true, 'stone')
     ],
     coins: [

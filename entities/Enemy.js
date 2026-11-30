@@ -71,7 +71,9 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
         this.body.setVelocityX(this.shellSpeed);
         const worldBounds = this.body.world?.bounds;
         const atWorldEdge = worldBounds && (this.body.left <= worldBounds.left || this.body.right >= worldBounds.right);
-        if (this.body.blocked.left || this.body.blocked.right || atWorldEdge || this.x < this.minX || this.x > this.maxX) {
+        // A kicked shell travels until it meets a wall or a ledge, not until it
+        // reaches the shell's old patrol markers.
+        if (this.body.blocked.left || this.body.blocked.right || atWorldEdge) {
           this.shellSpeed *= -1;
           this.scene.onShellBounce(this);
         }
@@ -202,6 +204,13 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
 
   stomp() {
     if (this.defeated) return 'none';
+    // toShell() changes kind to 'shell', so the shell check must come before
+    // the koopa/beetle branch or a second stomp falls through to defeat().
+    if (this.isShell) {
+      this.shellSpeed = 0;
+      this.body.setVelocityX(0);
+      return 'shellstop';
+    }
     if (this.boss) {
       if (this.scene.time.now < this.hurtUntil) return 'armor';
       this.bossHits -= 1;
@@ -237,7 +246,8 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
       return 'collapse';
     }
     if (this.kind === 'bobomb') {
-      this.fuseUntil = this.scene.time.now + 650;
+      // Repeated bounces must not keep resetting the countdown.
+      if (!this.fuseUntil) this.fuseUntil = this.scene.time.now + 650;
       return 'fuse';
     }
     this.defeat();

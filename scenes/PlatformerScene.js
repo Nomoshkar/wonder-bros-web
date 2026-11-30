@@ -7,13 +7,18 @@ import { createBackdrop, addMeadowDecor } from './Backdrop.js';
 import { AudioManager } from '../utils/AudioManager.js';
 import {
   gameState, settings, addScore, collect, saveCheckpoint,
-  completeLevel, loseLife, records
+  completeLevel, loseLife, records, clearContinue
 } from '../utils/GameState.js';
 
 const SOLID_STYLES = new Set(['grass', 'stone']);
 
 export class PlatformerScene extends Phaser.Scene {
   constructor() { super('PlatformerScene'); }
+
+  get reducedMotion() {
+    return settings.reducedMotion
+      || Boolean(globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+  }
 
   init(data) {
     this.levelId = Number(data?.level) || gameState.level || 1;
@@ -33,7 +38,10 @@ export class PlatformerScene extends Phaser.Scene {
     this.levelElapsed = 0;
     this.levelStartTime = this.time.now;
     this.lastHudUpdate = 0;
-    this.lastActionAt = 0;
+    this.lastActionAt = -1000;
+    this.goalWarningAt = 0;
+    this.nextPowerHintAt = 0;
+    this.powerupToken = 0;
     this.seenSigns = new Set();
     this.activatedCheckpoints = new Set();
     this.blocks = [];
@@ -72,6 +80,15 @@ export class PlatformerScene extends Phaser.Scene {
 
     const checkpoint = this.respawnData?.level === this.levelId ? this.respawnData : null;
     const spawn = checkpoint || this.level.spawn;
+    if (checkpoint) {
+      const activeCheckpoint = this.checkpoints.find(item =>
+        Math.abs(item.x - checkpoint.x) < 2 && Math.abs(item.y - checkpoint.y) < 2);
+      if (activeCheckpoint) {
+        activeCheckpoint.active = true;
+        activeCheckpoint.art.setTint(0x8cff8a);
+        this.activatedCheckpoints.add(activeCheckpoint.index);
+      }
+    }
     this.player = new Player(this, spawn.x, spawn.y, this.characterId);
     this.player.spawnProtect?.(1500);
     this.buildPlayerShadow();
@@ -92,7 +109,12 @@ export class PlatformerScene extends Phaser.Scene {
     this.physics.add.collider(this.enemyGroup, this.terrain);
     this.physics.add.overlap(this.enemyGroup, this.enemyGroup, this.onEnemyEnemyContact, null, this);
     this.physics.add.collider(this.itemGroup, this.terrain);
+    this.physics.add.collider(this.itemGroup, this.oneWayPlatforms, null, this.canLandOnPlatform, this);
+    for (const mover of this.movers) {
+      this.physics.add.collider(this.itemGroup, mover.sprite, null, this.canLandOnPlatform, this);
+    }
     this.physics.add.collider(this.projectileGroup, this.terrain, this.onProjectileTerrain, null, this);
+    this.physics.add.overlap(this.projectileGroup, this.enemyGroup, this.onFriendlyProjectileHit, null, this);
 
     this.cameras.main.startFollow(this.player, true, 0.11, 0.11);
     this.cameras.main.setDeadzone(70, 45);
@@ -120,6 +142,10 @@ export class PlatformerScene extends Phaser.Scene {
 
   buildTerrain() {
     for (const definition of this.level.terrain) {
+      // Brick/question blocks are created by buildBlocks(), which gives them
+      // their art metadata and a correctly sized body. Passing them through
+      // buildSolid() would add an invisible default-sized body at (0, 0).
+      if (definition.type === 'brick' || definition.type === 'question') continue;
       if (definition.style === 'pipe') this.buildPipe(definition);
       else if (definition.oneWay) this.buildPlatform(definition);
       else this.buildSolid(definition);
@@ -199,7 +225,7 @@ export class PlatformerScene extends Phaser.Scene {
           const lava = this.add.image(lx + TILE / 2, y + TILE / 2, 'tile_lava').setDepth(DEPTH.DECOR);
           this.lavaImages.push(lava);
           const shimmer = this.tweens.add({ targets: lava, alpha: { from: 0.82, to: 1 }, duration: 650, yoyo: true, repeat: -1 });
-          if (settings.reducedMotion) {
+          if (this.reducedMotion) {
             shimmer.pause();
             lava.setAlpha(1);
           }
@@ -237,7 +263,7 @@ export class PlatformerScene extends Phaser.Scene {
       this.blocks.push(block);
       if (type === 'question') {
         const pulse = this.tweens.add({ targets: art, scaleX: 1.035, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
-        if (settings.reducedMotion) pulse.pause();
+        if (this.reducedMotion) pulse.pause();
         this.decorativeTweens.push(pulse);
       }
     });
@@ -315,7 +341,11 @@ export class PlatformerScene extends Phaser.Scene {
   }
 
   hasPlatformBelow(player) {
-    return this.oneWayPlatforms.getChildren().some(platform =>
+    const surfaces = [
+      ...this.oneWayPlatforms.getChildren(),
+      ...this.movers.map(mover => mover.sprite)
+    ];
+    return surfaces.some(platform =>
       player.x > platform.body.left - 8 && player.x < platform.body.right + 8 &&
       platform.body.top >= player.feetY - 3 && platform.body.top < player.feetY + 34);
   }
@@ -387,7 +417,7 @@ export class PlatformerScene extends Phaser.Scene {
   updateCollectibles(time, delta) {
     for (const item of this.collectibles) {
       if (!item.active) continue;
-      if (!settings.reducedMotion) {
+      if (!this.reducedMotion) {
         item.y = item.baseY + Math.sin(time * 0.004 + item.phase) * 4;
         if (item.collectKind === 'coin') item.scaleX = 0.5 * (0.22 + Math.abs(Math.cos(time * 0.004 + item.phase)) * 0.78);
       }
@@ -402,14 +432,19 @@ export class PlatformerScene extends Phaser.Scene {
   }
 
   updateProjectiles(time, delta) {
-    for (const projectile of this.projectiles) {
-      if (!projectile.active) continue;
+    for (let index = this.projectiles.length - 1; index >= 0; index--) {
+      const projectile = this.projectiles[index];
+      if (!projectile.active) {
+        this.projectiles.splice(index, 1);
+        continue;
+      }
       if (projectile.projectileType === 'bubble') {
         projectile.body.velocity.y = -95 + Math.sin(time * 0.012 + projectile.phase) * 30;
       }
       if (time > projectile.expiresAt) {
         this.burst(projectile.x, projectile.y, projectile.projectileType === 'bubble' ? 'cyan' : 'orange', 5, 55);
         projectile.destroy();
+        this.projectiles.splice(index, 1);
       }
     }
     void delta;
@@ -430,6 +465,12 @@ export class PlatformerScene extends Phaser.Scene {
     // A power-up that slips past a lift or ledge must not fall forever.
     this.itemGroup.getChildren().forEach(item => {
       if (item.active && item.y > GAME_H + 90) item.destroy();
+    });
+    // Enemies knocked into pits used to keep falling and updating forever.
+    this.enemyGroup.getChildren().forEach(enemy => {
+      if (!enemy.active || enemy.defeated || enemy.y <= GAME_H + 140) return;
+      enemy.defeat();
+      enemy.destroy();
     });
   }
 
@@ -460,7 +501,7 @@ export class PlatformerScene extends Phaser.Scene {
 
   collectItem(item) {
     if (!item.active || !collect(item.collectId, item.collectKind)) return;
-    this.burst(item.x, item.y, item.collectKind === 'seed' ? 'green' : 'gold', settings.reducedMotion ? 3 : 9, 95);
+    this.burst(item.x, item.y, item.collectKind === 'seed' ? 'green' : 'gold', this.reducedMotion ? 3 : 9, 95);
     AudioManager.sfx('coin');
     window.gameUI.showToast(item.collectKind === 'seed' ? 'Wonder Seed +500' : 'Coin +100', 'coin', 900);
     item.destroy();
@@ -478,7 +519,7 @@ export class PlatformerScene extends Phaser.Scene {
       gameState.lives = Math.min(gameState.maxLives, gameState.lives + 1);
       window.gameUI.showToast('1-Up! Extra heart', 'powerup');
     }
-    this.burst(item.x, item.y, 'pink', settings.reducedMotion ? 4 : 16, 140);
+    this.burst(item.x, item.y, 'pink', this.reducedMotion ? 4 : 16, 140);
     AudioManager.sfx('powerup');
     addScore(500);
     item.destroy();
@@ -508,7 +549,7 @@ export class PlatformerScene extends Phaser.Scene {
   breakBlock(block) {
     if (!block.body.active) return;
     block.body.destroy();
-    this.burst(block.art.x, block.art.y, 'orange', settings.reducedMotion ? 4 : 12, 150);
+    this.burst(block.art.x, block.art.y, 'orange', this.reducedMotion ? 4 : 12, 150);
     this.tweens.add({
       targets: block.art, alpha: 0, scale: 1.35, angle: 12, duration: 180,
       onComplete: () => block.art.destroy()
@@ -520,17 +561,16 @@ export class PlatformerScene extends Phaser.Scene {
     const item = this.physics.add.sprite(x, y, `item_${type}`).setScale(0.5).setDepth(DEPTH.ITEMS);
     item.powerupType = type;
     item.body.setBounce(0.15).setDragX(35).setVelocityX(45);
+    // The group colliders created in create() cover this item. Adding a new
+    // collider per pickup leaked a pair of colliders for every power-up.
     this.itemGroup.add(item);
-    this.physics.add.collider(item, this.terrain);
-    this.physics.add.collider(item, this.oneWayPlatforms, null, this.canLandOnPlatform, this);
-    for (const mover of this.movers) {
-      this.physics.add.collider(item, mover.sprite, null, this.canLandOnPlatform, this);
-    }
   }
 
   onEnemyContact(player, enemy) {
     if (enemy.defeated || this.transitioning || this.hurt) return;
-    if (player.isStar) {
+    // Star power and Bowser Jr.'s shell spin are both offensive invincibility
+    // states; contact must defeat the enemy instead of merely ignoring damage.
+    if (player.isStar || this.time.now < player.spinUntil) {
       this.defeatEnemy(enemy, 200);
       return;
     }
@@ -576,7 +616,7 @@ export class PlatformerScene extends Phaser.Scene {
     } else if (result === 'collapse') {
       enemy.anims.pause();
       enemy.setAngle(90).setAlpha(0.45);
-      this.scene.time.delayedCall(2400, () => {
+      this.time.delayedCall(2400, () => {
         if (enemy.active) enemy.setAngle(0).setAlpha(1).anims.resume();
       });
       addScore(100);
@@ -590,9 +630,9 @@ export class PlatformerScene extends Phaser.Scene {
     this.stompCombo = now - this.lastStompAt < 800 ? this.stompCombo + 1 : 1;
     this.lastStompAt = now;
     AudioManager.sfx('stomp');
-    this.burst(x, y - 16, 'white', settings.reducedMotion ? 3 : 9, 100);
+    this.burst(x, y - 16, 'white', this.reducedMotion ? 3 : 9, 100);
     if (this.stompCombo > 1) window.gameUI.showToast(`${this.stompCombo}× stomp combo`, 'score', 800);
-    if (settings.screenShake && !settings.reducedMotion) this.cameras.main.shake(70, 0.0035);
+    if (settings.screenShake && !this.reducedMotion) this.cameras.main.shake(70, 0.0035);
     this.physics.world.pause();
     this.time.delayedCall(28, () => {
       if (this.physics.world) this.physics.world.resume();
@@ -614,7 +654,7 @@ export class PlatformerScene extends Phaser.Scene {
       return;
     }
     enemy.defeat();
-    this.burst(enemy.x, enemy.y - 20, 'orange', settings.reducedMotion ? 3 : 10, 120);
+    this.burst(enemy.x, enemy.y - 20, 'orange', this.reducedMotion ? 3 : 10, 120);
     addScore(points);
     this.tweens.add({
       targets: enemy, scaleY: 0.25, alpha: 0, y: enemy.y + 10, duration: 180,
@@ -634,11 +674,11 @@ export class PlatformerScene extends Phaser.Scene {
     addScore(2000);
     const x = enemy.x;
     const y = enemy.y - 24;
-    this.burst(x, y, 'orange', settings.reducedMotion ? 6 : 22, 220);
-    this.burst(x - 20, y + 12, 'gold', settings.reducedMotion ? 4 : 14, 170);
-    this.burst(x + 20, y + 6, 'white', settings.reducedMotion ? 4 : 14, 150);
+    this.burst(x, y, 'orange', this.reducedMotion ? 6 : 22, 220);
+    this.burst(x - 20, y + 12, 'gold', this.reducedMotion ? 4 : 14, 170);
+    this.burst(x + 20, y + 6, 'white', this.reducedMotion ? 4 : 14, 150);
     AudioManager.sfx('explode');
-    if (settings.screenShake && !settings.reducedMotion) this.cameras.main.shake(220, 0.008);
+    if (settings.screenShake && !this.reducedMotion) this.cameras.main.shake(220, 0.008);
     this.goalFlag?.setTint(0x8cff8a);
     this.tweens.add({
       targets: enemy,
@@ -684,17 +724,17 @@ export class PlatformerScene extends Phaser.Scene {
 
   onPlayerJump(player, double = false) {
     AudioManager.sfx('jump');
-    this.burst(player.x, player.feetY, double ? 'green' : 'white', settings.reducedMotion ? 2 : 5, 65);
+    this.burst(player.x, player.feetY, double ? 'green' : 'white', this.reducedMotion ? 2 : 5, 65);
   }
 
   onPlayerLand(player, pounding) {
-    this.burst(player.x, player.feetY, 'white', settings.reducedMotion ? 2 : 5, 55);
-    if (pounding && settings.screenShake && !settings.reducedMotion) this.cameras.main.shake(110, 0.006);
+    this.burst(player.x, player.feetY, 'white', this.reducedMotion ? 2 : 5, 55);
+    if (pounding && settings.screenShake && !this.reducedMotion) this.cameras.main.shake(110, 0.006);
   }
 
   onGroundPound(player) {
-    this.burst(player.x, player.feetY, 'orange', settings.reducedMotion ? 4 : 14, 160);
-    if (settings.screenShake && !settings.reducedMotion) this.cameras.main.shake(150, 0.008);
+    this.burst(player.x, player.feetY, 'orange', this.reducedMotion ? 4 : 14, 160);
+    if (settings.screenShake && !this.reducedMotion) this.cameras.main.shake(150, 0.008);
     this.enemyGroup.getChildren().forEach(enemy => {
       if (enemy.active && !enemy.defeated && Math.abs(enemy.x - player.x) < 85 && Math.abs(enemy.bottom - player.feetY) < 65) {
         this.defeatEnemy(enemy, 200);
@@ -712,11 +752,6 @@ export class PlatformerScene extends Phaser.Scene {
       projectile.expiresAt = this.time.now + 1800;
       projectile.phase = 0;
       this.projectiles.push(projectile);
-      this.physics.add.overlap(projectile, this.enemyGroup, (shot, enemy) => {
-        if (!shot.active || enemy.defeated) return;
-        this.defeatEnemy(enemy, 200);
-        shot.destroy();
-      });
       AudioManager.sfx('fireball');
     } else if (player.stats.special === 'spinshell' && this.time.now > (player.nextSpinAt || 0)) {
       player.spinUntil = this.time.now + 650;
@@ -728,6 +763,13 @@ export class PlatformerScene extends Phaser.Scene {
       this.nextPowerHintAt = this.time.now + 3500;
       window.gameUI.showToast('Find a Fire Flower to use Power', 'hint');
     }
+  }
+
+  onFriendlyProjectileHit(projectile, enemy) {
+    if (!projectile.active || projectile.hostile || projectile.projectileType !== 'fire') return;
+    if (!enemy.active || enemy.defeated) return;
+    this.defeatEnemy(enemy, 200);
+    projectile.destroy();
   }
 
   spawnBossFire(x, y, direction) {
@@ -752,9 +794,9 @@ export class PlatformerScene extends Phaser.Scene {
   onBobombExplode(enemy) {
     const x = enemy.x, y = enemy.y - 20;
     enemy.defeat();
-    this.burst(x, y, 'orange', settings.reducedMotion ? 5 : 22, 220);
+    this.burst(x, y, 'orange', this.reducedMotion ? 5 : 22, 220);
     AudioManager.sfx('explode');
-    if (settings.screenShake && !settings.reducedMotion) this.cameras.main.shake(180, 0.009);
+    if (settings.screenShake && !this.reducedMotion) this.cameras.main.shake(180, 0.009);
     if (Phaser.Math.Distance.Between(this.player.x, this.player.y - 25, x, y) < 105) this.damagePlayer(null, 'explosion');
     enemy.destroy();
   }
@@ -771,7 +813,7 @@ export class PlatformerScene extends Phaser.Scene {
   }
 
   onBossHit(enemy, hits) {
-    this.burst(enemy.x, enemy.y - 50, 'orange', settings.reducedMotion ? 5 : 12, 150);
+    this.burst(enemy.x, enemy.y - 50, 'orange', this.reducedMotion ? 5 : 12, 150);
     AudioManager.sfx('explode');
     window.gameUI.showToast(hits > 0 ? `Bowser · ${hits} hits left` : 'Bowser defeated!', hits ? 'warning' : 'score', 1800);
     if (!hits) {
@@ -796,6 +838,7 @@ export class PlatformerScene extends Phaser.Scene {
     this.hurt = true;
     this.transitioning = true;
     gameState.powerup = null;
+    this.player.clearPowerups?.();
     window.gameInput.setActive(false);
     const lives = loseLife();
     window.gameUI.updateHUD(this.hudData());
@@ -807,6 +850,10 @@ export class PlatformerScene extends Phaser.Scene {
     this.time.delayedCall(800, () => {
       this.physics.world.resume();
       if (lives <= 0) {
+        // Game over ends the run; leaving the last checkpoint in storage would
+        // let Continue resurrect the same dead save from the character menu.
+        clearContinue();
+        gameState.checkpoint = null;
         window.gameUI.showGameOver({ score: gameState.score, highScore: gameState.highScore });
       } else {
         window.gameUI.showToast(cause === 'fall' ? 'Careful! Back to your checkpoint' : 'Try again! Back to your checkpoint', 'warning', 1600);
@@ -842,7 +889,7 @@ export class PlatformerScene extends Phaser.Scene {
     // Award the time bonus before the continue save is written.
     addScore(Math.max(0, 3000 - Math.floor(this.levelElapsed / 100) * 10));
     completeLevel(this.levelId, this.levelElapsed);
-    this.burst(this.player.x, this.player.y - 50, 'gold', settings.reducedMotion ? 6 : 30, 240);
+    this.burst(this.player.x, this.player.y - 50, 'gold', this.reducedMotion ? 6 : 30, 240);
     this.tweens.add({ targets: this.goalFlag, y: this.goalFlag.y + 100, duration: 700, ease: 'Sine.easeIn' });
     this.time.delayedCall(1000, () => {
       if (this.levelId === 5) {
@@ -859,9 +906,12 @@ export class PlatformerScene extends Phaser.Scene {
 
   showPowerup(label, description, duration) {
     gameState.powerup = label;
+    // A second pickup of the same power-up must not let the first pickup's
+    // expiry timer clear the refreshed label early.
+    const token = ++this.powerupToken;
     window.gameUI.showToast(`${label} · ${description}`, 'powerup', 2200);
     this.time.delayedCall(duration, () => {
-      if (gameState.powerup === label) gameState.powerup = null;
+      if (this.powerupToken === token && gameState.powerup === label) gameState.powerup = null;
     });
     window.gameUI.updateHUD(this.hudData());
   }
@@ -903,7 +953,7 @@ export class PlatformerScene extends Phaser.Scene {
   refreshMotionSettings() {
     const osPrefersReduced = typeof window.matchMedia === 'function'
       && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const reduce = settings.reducedMotion || osPrefersReduced;
+    const reduce = this.reducedMotion || osPrefersReduced;
     for (const tween of this.decorativeTweens) {
       if (!tween) continue;
       if (reduce) tween.pause();
