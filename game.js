@@ -87,6 +87,7 @@ window.addEventListener('game:command', event => {
   const payload = detail.payload && typeof detail.payload === 'object' ? detail.payload : {};
   switch (action) {
     case 'start': {
+      input.runToggle = false;
       const character = startRun(payload.character).character;
       launch(1, character);
       break;
@@ -97,6 +98,7 @@ window.addEventListener('game:command', event => {
         ui.showToast('That saved adventure is no longer available.', 'warning');
         break;
       }
+      input.runToggle = false;
       launch(gameState.level, gameState.character, true);
       break;
     }
@@ -127,6 +129,7 @@ window.addEventListener('game:command', event => {
       break;
     }
     case 'replay': {
+      input.runToggle = false;
       const character = startRun(gameState.character).character;
       launch(1, character);
       break;
@@ -134,6 +137,8 @@ window.addEventListener('game:command', event => {
     case 'menu':
       game.scene.stop('PlatformerScene');
       input.setActive(false);
+      input.runToggle = false;
+      window.dispatchEvent(new CustomEvent('game:run-toggle', { detail: { enabled: false } }));
       resetRun();
       ui.showCharacterSelect(window.gameUI.characters || []);
       AudioManager.music('menu');

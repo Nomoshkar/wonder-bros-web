@@ -63,7 +63,9 @@ export class InputManager {
          target.closest('dialog'))) return;
     if (!this.active) return;
     event.preventDefault();
-    if (!event.repeat && !this.keys.has(event.code)) this.pressed.add(action);
+    // Edge detection is per logical action, not per physical key. Holding
+    // Space and tapping W must not produce a second jump press.
+    if (!event.repeat && !this.isDown(action)) this.pressed.add(action);
     this.keys.add(event.code);
   }
 

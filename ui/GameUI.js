@@ -114,6 +114,7 @@ export class GameUI {
         this._artwork = new Map();
         this._input = null;
         this._pointers = new Map();
+        this._virtualHolds = new Map();
         this._runToggled = false;
         this._suppressRunClickUntil = 0;
         this._timers = new Set();
@@ -347,7 +348,7 @@ export class GameUI {
                     </div>
                 </section>
 
-                <div class="wb-toast" id="wb-toast" data-kind="info" aria-hidden="true" hidden>
+                <div class="wb-toast" id="wb-toast" data-kind="info" hidden>
                     <span class="wb-toast__symbol" aria-hidden="true">i</span>
                     <span id="wb-toast-text"></span>
                 </div>
@@ -822,6 +823,21 @@ export class GameUI {
         this.showFatalError(error);
     }
 
+    _handleRuntimeError(error) {
+        if (!this._playing) {
+            this.showFatalError(error);
+            return;
+        }
+        // Do not replace a live game with the boot-failure screen. Pause so
+        // the player can recover, but never accidentally unpause a paused game.
+        if (!window.gameScene?.scene?.isPaused?.()) {
+            window.dispatchEvent(new CustomEvent('game:command', {
+                detail: { action: 'pause' }
+            }));
+        }
+        this.showToast('The game hit an unexpected error and was paused.', 'error', 6000);
+    }
+
     destroy() {
         if (this._destroyed) return;
         this._destroyed = true;
@@ -1078,6 +1094,10 @@ export class GameUI {
     }
 
     _openSettings() {
+        if (this._playing && (window.gameScene?.hurt || window.gameScene?.transitioning)) {
+            this.showToast('Wait for the transition to finish.', 'warning', 1500);
+            return;
+        }
         if (this._playing && !this._paused) {
             // The shell owns the modal; the game only needs one pause command.
             this.setPaused(true);
@@ -1334,7 +1354,7 @@ export class GameUI {
         }
         this._pointers.set(event.pointerId, { button, action });
         button.classList.add('is-held');
-        this._input.setVirtual(action, true);
+        this._pressVirtual(action);
     }
 
     _onControlKeyDown(event) {
@@ -1352,7 +1372,7 @@ export class GameUI {
             return;
         }
         button.classList.add('is-held');
-        this._input.setVirtual(action, true);
+        this._pressVirtual(action);
     }
 
     _onControlKeyUp(event) {
@@ -1361,8 +1381,8 @@ export class GameUI {
         event.preventDefault();
         const action = button.dataset.touchControl;
         if (action !== 'run') {
-            button.classList.remove('is-held');
-            this._input?.setVirtual(action, false);
+            this._releaseVirtual(action);
+            button.classList.toggle('is-held', this._virtualHolds.has(action));
         }
     }
 
@@ -1370,21 +1390,45 @@ export class GameUI {
         const entry = this._pointers.get(pointerId);
         if (!entry) return;
         this._pointers.delete(pointerId);
-        entry.button.classList.remove('is-held');
         try {
             if (entry.button.hasPointerCapture?.(pointerId)) entry.button.releasePointerCapture(pointerId);
         } catch (error) {
             // Capture may already have been lost during a cancel or navigation.
         }
-        this._input?.setVirtual(entry.action, false);
+        this._releaseVirtual(entry.action);
+        entry.button.classList.toggle('is-held', this._virtualHolds.has(entry.action));
+    }
+
+    _pressVirtual(action) {
+        if (!action) return;
+        const count = this._virtualHolds.get(action) || 0;
+        this._virtualHolds.set(action, count + 1);
+        if (count === 0) this._input?.setVirtual(action, true);
+    }
+
+    _releaseVirtual(action) {
+        if (!action) return;
+        const count = this._virtualHolds.get(action) || 0;
+        if (count <= 1) {
+            this._virtualHolds.delete(action);
+            this._input?.setVirtual(action, false);
+        } else {
+            this._virtualHolds.set(action, count - 1);
+        }
     }
 
     _releaseAllPointers() {
         Array.from(this._pointers.keys()).forEach((pointerId) => this._releasePointer(pointerId));
         this._touchDeck.querySelectorAll('.is-held').forEach((button) => {
-            this._input?.setVirtual(button.dataset.touchControl, false);
+            this._releaseVirtual(button.dataset.touchControl);
             button.classList.remove('is-held');
         });
+        // Drop any remaining reference counts (for example a keyboard hold
+        // released by a window blur) so no virtual action can stay latched.
+        for (const action of this._virtualHolds.keys()) {
+            this._input?.setVirtual(action, false);
+        }
+        this._virtualHolds.clear();
     }
 
     _toggleRun() {
@@ -1538,7 +1582,10 @@ export class GameUI {
         });
 
         this._listen(window, 'game:save-updated', () => this._refreshContinueButton());
-        this._listen(window, 'game:launch-failed', () => { this._launching = false; });
+        this._listen(window, 'game:launch-failed', () => {
+            this._launching = false;
+            this._refreshContinueButton();
+        });
         this._listen(window, 'game:settings', (event) => {
             const settings = event.detail?.settings || event.detail || {};
             this.applySettings(settings);
@@ -1554,11 +1601,11 @@ export class GameUI {
             const external = window.gameSettings || window.gameCommands?.settings;
             if (external && typeof external === 'object') this.applySettings(external);
         });
-        this._listen(window, 'game:error', (event) => this.showFatalError(event));
+        this._listen(window, 'game:error', (event) => this._handleRuntimeError(event));
         this._listen(window, 'error', (event) => {
-            if (event?.error || event?.message) this.showFatalError(event.error || event.message);
+            if (event?.error || event?.message) this._handleRuntimeError(event.error || event.message);
         });
-        this._listen(window, 'unhandledrejection', (event) => this.showFatalError(event.reason));
+        this._listen(window, 'unhandledrejection', (event) => this._handleRuntimeError(event.reason));
         this._listen(window, 'keydown', (event) => {
             if (event.ctrlKey || event.metaKey || event.altKey) return;
             if (!this._playing || event.repeat || this._settingsOpen || this._gameOverDialog.open || this._victoryDialog.open) return;

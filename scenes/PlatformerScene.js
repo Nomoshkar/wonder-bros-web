@@ -54,6 +54,9 @@ export class PlatformerScene extends Phaser.Scene {
     this.physics.world.setBounds(0, -140, this.worldWidth, GAME_H + 420);
     this.physics.world.setBoundsCollision(true, true, true, false);
     this.physics.world.gravity.y = PHYSICS.GRAVITY_Y;
+    // A scene launched from a paused game must not inherit a paused Arcade
+    // world; otherwise the new level renders but never simulates.
+    this.physics.world.resume();
     this.cameras.main.setBounds(0, 0, this.worldWidth, GAME_H);
     this.cameras.main.removeAllListeners('camerafadeoutcomplete');
     this.cameras.main.resetFX();
