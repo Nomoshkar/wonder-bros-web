@@ -124,6 +124,9 @@ export class InputManager {
     }
     if (pad.axes[0] < -AXIS_DEADZONE && !this.previousGamepad.has('left')) this.pressed.add('left');
     if (pad.axes[0] > AXIS_DEADZONE && !this.previousGamepad.has('right')) this.pressed.add('right');
+    const axisDown = (pad.axes[1] ?? 0) > AXIS_DEADZONE || (pad.axes[3] ?? 0) > AXIS_DEADZONE;
+    const dpadDown = Boolean(pad.buttons[13]?.pressed);
+    if ((axisDown || dpadDown) && !this.previousGamepad.has('down')) this.pressed.add('down');
     const start = pad.buttons[9]?.pressed;
     if (start && !this.gamepadPause) {
       window.dispatchEvent(new CustomEvent('game:command', { detail: { action: 'pause' } }));
@@ -131,6 +134,7 @@ export class InputManager {
     this.gamepadPause = !!start;
     this.previousGamepad = new Set(pad.buttons.map((button, index) => button.pressed ? index : null).filter(index => index !== null));
     if (Math.abs(pad.axes[0]) > AXIS_DEADZONE) this.previousGamepad.add(pad.axes[0] < 0 ? 'left' : 'right');
+    if (axisDown || dpadDown) this.previousGamepad.add('down');
     if (!this.active) this.pressed.clear();
   }
 

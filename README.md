@@ -12,15 +12,22 @@ any static HTTP host; no server-side application or database is required.
 ## Controls
 
 - **Keyboard:** Arrows / WASD to move, Space / W / Up / Z to jump, Shift to dash,
-  X / F for power-ups, S / Down to crouch or ground-pound, P / Esc to pause.
+  X / F for Power, S / Down to slide while moving or ground-pound in mid-air,
+  P / Esc to pause.
 - **Gamepad:** D-pad / left stick to move, A to jump, X / B for power, RB / RT to
-  dash, D-pad down to crouch, Start to pause or resume.
-- **Touch:** Large multi-touch movement, jump, dash and power controls. Control
-  size, handedness and visibility can be changed in Settings.
+  dash, D-pad down to slide / ground-pound / drop, Start to pause or resume.
+- **Touch:** Large multi-touch movement, jump, dash, power and down controls.
+  Control size, handedness and visibility can be changed in Settings.
 
 Hold jump for a higher arc. Assist mode adds two hearts and a second jump for
-every hero. Checkpoints, settings, records and Continue progress are stored
-locally in the browser.
+every hero. Every world includes two acts, two checkpoints, springs, updrafts,
+crumble ledges, optional key-and-gate vaults, Wonder Blooms, Wonder Switches and
+three hidden Wonder Gems. Power-ups now include Ice Flower and Super Leaf, the
+menu has an Adventure Map for replaying unlocked worlds, and clearing a world
+shows a ranked results card.
+
+Checkpoints, settings, best times, unlocked worlds, records and Continue
+progress are stored locally in the browser.
 
 ## Accessibility
 

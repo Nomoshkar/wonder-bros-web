@@ -3,7 +3,7 @@ import { DEPTH } from '../utils/Constants.js';
 import { settings } from '../utils/GameState.js';
 
 const WALKERS = new Set(['goomba', 'koopa', 'spiny', 'beetle', 'hammerbro', 'bobomb', 'drybones', 'bowserjr', 'bowser']);
-const FLYERS = new Set(['boo', 'paratroopa', 'cheep', 'blooper']);
+const FLYERS = new Set(['boo', 'paratroopa', 'cheep', 'blooper', 'lakitu']);
 
 export class Enemy extends Phaser.Physics.Arcade.Sprite {
   constructor(scene, kind, x, y, options = {}) {
@@ -16,7 +16,8 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
     this.minX = options.minX ?? x - 150;
     this.maxX = options.maxX ?? x + 150;
     this.baseY = y;
-    this.phase = options.phase ?? Math.random() * Math.PI * 2;
+    // Deterministic phase per placement keeps patrols reproducible.
+    this.phase = options.phase ?? ((Math.abs(x) * 0.013) % (Math.PI * 2));
     this.activated = false;
     this.defeated = false;
     this.isShell = false;
@@ -28,33 +29,72 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
     this.hurtUntil = 0;
     this.nextAttack = scene.time.now + 1800;
     this.fuseUntil = 0;
+    this.frozenUntil = 0;
+    this.podJumping = false;
+    this.spawned = Boolean(options.spawned);
 
     scene.add.existing(this);
     scene.physics.add.existing(this);
     this.setOrigin(0.5, 1).setScale(0.5).setDepth(DEPTH.ENEMIES);
     const isLargeBoss = kind === 'bowser';
-    const bodyH = this.boss ? (isLargeBoss ? 86 : 58) : (kind === 'piranha' ? 38 : 32) * 2;
-    const bodyW = this.boss ? (isLargeBoss ? 60 : 44) : 28 * 2;
+    const bodyH = this.boss ? (isLargeBoss ? 86 : 58)
+      : kind === 'podoboo' ? 52
+      : (kind === 'piranha' ? 38 : 32) * 2;
+    const bodyW = this.boss ? (isLargeBoss ? 60 : 44)
+      : kind === 'podoboo' ? 44 : 28 * 2;
     this.body.setSize(bodyW, bodyH, false);
     this.body.setOffset((96 - bodyW) / 2, 94 - bodyH);
     this.setCollideWorldBounds(true);
     this.body.setMaxVelocity(500, 900);
     this.body.setDragX(0);
+    // Podoboos integrate their own gravity so dormant ones stay put in the lava.
     if (!WALKERS.has(kind)) this.body.setAllowGravity(false);
     this.anims.play(`enemy_${kind}`);
     if (this.boss) this.setScale(isLargeBoss ? 1.15 : 0.725);
     if (kind === 'boo') this.setAlpha(0.86);
+    if (kind === 'podoboo') this.setAlpha(0.32);
   }
 
   get top() { return this.body.top; }
   get bottom() { return this.body.bottom; }
+  get isFrozen() { return Boolean(this.frozenUntil) && this.scene.time.now < this.frozenUntil; }
+  /** Piranha plants live inside pipes and Podoboos live in lava: no solid collisions. */
+  get collidesTerrain() {
+    return !(this.kind === 'piranha' || FLYERS.has(this.kind) || this.kind === 'podoboo');
+  }
   get isDangerous() {
-    if (this.defeated || this.stunned || (this.isShell && !this.shellSpeed)) return false;
+    if (this.defeated || this.stunned || this.isFrozen || (this.isShell && !this.shellSpeed)) return false;
     return (this.kind !== 'piranha') || (this.kind === 'piranha' && this.y < this.baseY - 10);
+  }
+
+  freeze(duration = 5200) {
+    if (this.defeated || this.boss) return false;
+    this.frozenUntil = this.scene.time.now + duration;
+    this.body.setVelocity(0, 0);
+    if (this.isShell) this.shellSpeed = 0;
+    this.setTint(0x9be8ff);
+    this.setAlpha(0.94);
+    this.anims?.pause();
+    return true;
+  }
+
+  thaw() {
+    this.frozenUntil = 0;
+    this.clearTint();
+    this.setAlpha(this.kind === 'boo' ? 0.86 : 1);
+    this.anims?.resume();
   }
 
   update(time, delta, player) {
     if (!this.active || this.defeated || this.stunned) return;
+    if (this.frozenUntil) {
+      if (time < this.frozenUntil) {
+        this.body.setVelocityX(0);
+        if (!this.body.allowGravity) this.body.setVelocityY(0);
+        return;
+      }
+      this.thaw();
+    }
     if (this.boss) this.constrainBoss();
     const distance = Math.abs(player.x - this.x);
     if (!this.activated) {
@@ -64,6 +104,7 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
         return;
       }
       this.activated = true;
+      if (this.boss || this.kind === 'lakitu') this.nextAttack = time + 1500;
     }
 
     if (this.isShell) {
@@ -98,8 +139,57 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
       return;
     }
 
+    if (this.kind === 'podoboo') {
+      // Lava bubble: periodic parabolic leap from the molten pool surface.
+      const dt = Math.min(delta, 40) / 1000;
+      const cycle = 2600;
+      const offset = (this.options.phase ?? 0) * cycle;
+      const t = (time + offset) % cycle;
+      const leaping = t < 1250;
+      if (leaping) {
+        if (!this.podJumping) {
+          this.podJumping = true;
+          this.y = this.baseY;
+          this.body.updateFromGameObject();
+          this.body.setVelocityY(-640);
+          this.setAlpha(1);
+          this.scene.onPodobooLaunch?.(this);
+        }
+        this.body.velocity.y += 1500 * dt;
+        if (this.y >= this.baseY && this.body.velocity.y >= 0 && t > 200) {
+          this.y = this.baseY;
+          this.body.setVelocity(0, 0);
+          this.body.updateFromGameObject();
+          this.setAlpha(0.32);
+        }
+      } else {
+        this.podJumping = false;
+        if (Math.abs(this.y - this.baseY) > 0.2 || Math.abs(this.body.velocity.y) > 0.2) {
+          this.y = this.baseY;
+          this.body.setVelocity(0, 0);
+          this.body.updateFromGameObject();
+        }
+        this.setAlpha(0.32);
+      }
+      return;
+    }
+
     if (FLYERS.has(this.kind)) {
       this.phase += delta * 0.002;
+      if (this.kind === 'lakitu') {
+        // Hovers near the hero and drops spiny eggs that hatch on landing.
+        const target = Phaser.Math.Clamp(player.x + (player.facing || 1) * 70, this.minX, this.maxX);
+        const direction = Math.sign(target - this.x);
+        this.body.setVelocityX(direction * this.speed);
+        const desiredY = this.baseY + Math.sin(this.phase * 1.4) * 16;
+        this.body.setVelocityY((desiredY - this.y) * 3);
+        this.setFlipX(player.x < this.x);
+        if (time > this.nextAttack && Math.abs(player.x - this.x) < 540) {
+          this.nextAttack = time + 2900;
+          if ((this.scene.countLakituEggs?.() || 0) < 3) this.scene.spawnLakituEgg?.(this);
+        }
+        return;
+      }
       if (this.kind === 'boo') {
         let dx = player.x - this.x;
         const dy = player.y - 42 - this.y;
@@ -157,7 +247,7 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
         this.bossAttacks += 1;
         if (this.bossAttacks % 2) this.setVelocityY(-470);
         else this.scene.spawnBossFire(this.x, this.y - 38, this.patrolDirection);
-        this.nextAttack = time + 1750;
+        this.nextAttack = time + 1700;
       }
       return;
     }
@@ -197,9 +287,10 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
 
   hasGroundAhead(x, y) {
     if (this.scene.isSolidAt?.(x, y)) return true;
+    if (this.scene.isPlatformAt?.(x, y)) return true;
     for (const platform of this.scene.oneWayPlatforms?.getChildren() || []) {
       const body = platform?.body;
-      if (body && x >= body.left && x <= body.right && y >= body.top && y <= body.bottom + 8) return true;
+      if (body && body.enable !== false && x >= body.left && x <= body.right && y >= body.top && y <= body.bottom + 8) return true;
     }
     for (const mover of this.scene.movers || []) {
       const body = mover?.sprite?.body;
@@ -217,6 +308,10 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
 
   stomp() {
     if (this.defeated) return 'none';
+    if (this.isFrozen) {
+      this.defeat();
+      return 'kill';
+    }
     // toShell() changes kind to 'shell', so the shell check must come before
     // the koopa/beetle branch or a second stomp falls through to defeat().
     if (this.isShell) {
@@ -244,7 +339,7 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
       this.toShell();
       return 'shell';
     }
-    if (this.kind === 'spiny' || this.kind === 'piranha') return 'danger';
+    if (this.kind === 'spiny' || this.kind === 'piranha' || this.kind === 'podoboo') return 'danger';
     if (this.kind === 'drybones') {
       this.stunned = true;
       this.body.setVelocityX(0);

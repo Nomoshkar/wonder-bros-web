@@ -27,6 +27,7 @@ const ICONS = Object.freeze({
     hero: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 2.7 5.5 6.1.9-4.4 4.3 1 6.1-5.4-2.9-5.4 2.9 1-6.1-4.4-4.3 6.1-.9Z"/></svg>',
     coin: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M14.5 8.5c-.7-.7-1.6-1-2.7-1-1.5 0-2.6.8-2.6 2s1 1.7 2.7 2.1c1.7.4 2.7 1.1 2.7 2.3s-1.2 2.1-2.8 2.1c-1.2 0-2.3-.4-3.1-1.2M12 6v12"/></svg>',
     seed: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 4.5C11 4 5.2 7.1 5.2 13.1c0 3.2 2.4 5.4 5.4 5.4 6 0 8.9-6.4 8.9-14Z"/><path d="M4 20c3-5 6.2-7.8 10.5-10.2"/></svg>',
+    gem: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 20 8l-2.2 10L12 21.5 6.2 18 4 8Z"/><path d="M4 8h16M12 3v18.5M8 8l4 13.5M16 8l-4 13.5"/></svg>',
     score: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 2.7 5.5 6.1.9-4.4 4.3 1 6.1-5.4-2.9-5.4 2.9 1-6.1-4.4-4.3 6.1-.9Z"/></svg>',
     timer: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 1.5M9 2h6M12 2v3"/></svg>',
     power: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m13 2-8 12h6l-1 8 9-13h-6Z"/></svg>',
@@ -87,6 +88,14 @@ function makeElement(tag, className, text) {
 function iconMarkup(name) {
     return ICONS[name] || ICONS.hero;
 }
+
+const WORLDS = Object.freeze([
+    { level: 1, name: 'Mushroom Meadow', blurb: 'Springs, vaults & rolling hills', theme: 'meadow' },
+    { level: 2, name: 'Wonder Bloom Cavern', blurb: 'Crumble crystals & wind lifts', theme: 'cavern' },
+    { level: 3, name: 'Sky Drift Isles', blurb: 'Updrafts, clouds & Lakitu', theme: 'sky' },
+    { level: 4, name: 'Tidal Reef', blurb: 'Lifts, bubbles & sunset seas', theme: 'ocean' },
+    { level: 5, name: 'Molten Bonekeep', blurb: 'Heat vents & Bowser’s arena', theme: 'castle' }
+]);
 
 export class GameUI {
     constructor(game) {
@@ -191,6 +200,13 @@ export class GameUI {
                             <span class="wb-hud__value" id="wb-hud-seeds">0</span>
                         </span>
                     </div>
+                    <div class="wb-hud-item" id="wb-hud-gems-item">
+                        <span class="wb-hud__icon wb-hud__icon--gem" data-icon="gem" aria-hidden="true"></span>
+                        <span class="wb-hud__text">
+                            <span class="wb-hud__label">Gems</span>
+                            <span class="wb-hud__value" id="wb-hud-gems">0</span>
+                        </span>
+                    </div>
                     <div class="wb-hud-item">
                         <span class="wb-hud__icon" data-icon="score" aria-hidden="true"></span>
                         <span class="wb-hud__text">
@@ -246,6 +262,26 @@ export class GameUI {
                             <span data-icon="check" aria-hidden="true"></span>
                             <span><strong>Checkpoint saved</strong><small>Your progress is safe.</small></span>
                         </div>
+                        <div class="wb-boss-bar" id="wb-boss-bar" role="status" aria-live="polite" hidden>
+                            <div class="wb-boss-bar__header">
+                                <span class="wb-boss-bar__name" id="wb-boss-name">Bowser</span>
+                                <span class="wb-boss-bar__hits" id="wb-boss-hits">3 / 3 hits</span>
+                            </div>
+                            <div class="wb-boss-bar__pips" id="wb-boss-pips" aria-hidden="true"></div>
+                        </div>
+                        <div class="wb-level-clear" id="wb-level-clear" role="status" aria-live="polite" hidden>
+                            <p class="wb-level-clear__eyebrow">World clear!</p>
+                            <h2 id="wb-level-clear-title">Mushroom Meadow</h2>
+                            <div class="wb-level-clear__rank" id="wb-level-clear-rank" aria-label="Rank A">A</div>
+                            <dl class="wb-level-clear__stats">
+                                <div><dt>Score</dt><dd id="wb-level-clear-score">0</dd></div>
+                                <div><dt>Gems</dt><dd id="wb-level-clear-gems">0 / 3</dd></div>
+                                <div><dt>Seeds</dt><dd id="wb-level-clear-seeds">0</dd></div>
+                                <div><dt>Time</dt><dd id="wb-level-clear-time">00:00</dd></div>
+                                <div><dt>Bonus</dt><dd id="wb-level-clear-bonus">+0</dd></div>
+                            </dl>
+                            <p class="wb-level-clear__next">Next world loading…</p>
+                        </div>
                     </div>
                 </div>
 
@@ -282,6 +318,17 @@ export class GameUI {
                             <div class="wb-character-stats" id="wb-character-stats" aria-label="Character abilities"></div>
                         </section>
 
+                        <section class="wb-world-map" aria-labelledby="wb-worldmap-title">
+                            <div class="wb-world-map__header">
+                                <div>
+                                    <p class="wb-eyebrow">Adventure map</p>
+                                    <h2 id="wb-worldmap-title">Worlds</h2>
+                                </div>
+                                <p class="wb-world-map__hint">Replay any unlocked world with your selected hero.</p>
+                            </div>
+                            <div class="wb-world-grid" id="wb-world-list" role="group" aria-label="Unlocked worlds"></div>
+                        </section>
+
                         <section class="wb-control-legend" aria-labelledby="wb-legend-title">
                             <h2 id="wb-legend-title">Controls</h2>
                             <ul>
@@ -289,6 +336,7 @@ export class GameUI {
                                 <li><kbd>Space</kbd><span>or</span><kbd>Z</kbd><span>Jump</span></li>
                                 <li><kbd>X</kbd><span>or</span><kbd>F</kbd><span>Power</span></li>
                                 <li><kbd>Shift</kbd><span>Dash</span></li>
+                                <li><kbd>S</kbd><span>or</span><kbd>↓</kbd><span>Slide · Ground pound</span></li>
                                 <li><kbd>P</kbd><span>or</span><kbd>Esc</kbd><span>Pause</span></li>
                                 <li><span class="wb-legend-gamepad" aria-hidden="true">◉</span><span>Gamepad supported</span></li>
                             </ul>
@@ -301,7 +349,7 @@ export class GameUI {
                         <button class="wb-control wb-control--left" type="button" data-touch-control="left" aria-label="Move left" disabled>
                             <span data-icon="left" aria-hidden="true"></span>
                         </button>
-                        <button class="wb-control wb-control--down" type="button" data-touch-control="down" aria-label="Crouch or ground pound" disabled>
+                        <button class="wb-control wb-control--down" type="button" data-touch-control="down" aria-label="Slide, drop or ground pound" disabled>
                             <span data-icon="down" aria-hidden="true"></span>
                         </button>
                         <button class="wb-control wb-control--right" type="button" data-touch-control="right" aria-label="Move right" disabled>
@@ -384,6 +432,14 @@ export class GameUI {
         this._checkpointBanner = document.getElementById('wb-checkpoint-banner');
         this._touchDeck = document.getElementById('wb-touch-deck');
         this._announcer = document.getElementById('wb-announcer');
+        this._worldList = document.getElementById('wb-world-list');
+        this._bossBar = document.getElementById('wb-boss-bar');
+        this._bossName = document.getElementById('wb-boss-name');
+        this._bossHits = document.getElementById('wb-boss-hits');
+        this._bossPips = document.getElementById('wb-boss-pips');
+        this._bossMax = 3;
+        this._levelClear = document.getElementById('wb-level-clear');
+        this._pauseStats = document.getElementById('wb-pause-stats');
 
         this._buildDialogs();
     }
@@ -405,6 +461,12 @@ export class GameUI {
                 </button>
             </div>
             <p class="wb-dialog__intro">Your adventure will be right here when you are ready.</p>
+            <dl class="wb-pause-stats" id="wb-pause-stats" hidden>
+                <div><dt>World</dt><dd id="wb-pause-world">—</dd></div>
+                <div><dt>Score</dt><dd id="wb-pause-score">0</dd></div>
+                <div><dt>Gems</dt><dd id="wb-pause-gems">0 / 3</dd></div>
+                <div><dt>Time</dt><dd id="wb-pause-time">00:00</dd></div>
+            </dl>
             <div class="wb-pause-actions">
                 <button class="wb-button wb-button--primary" type="button" data-ui-command="resume">
                     Resume <span data-icon="arrow" aria-hidden="true"></span>
@@ -536,10 +598,11 @@ export class GameUI {
             <p class="wb-eyebrow">Five worlds conquered</p>
             <h2 id="wb-victory-title">Adventure complete!</h2>
             <p class="wb-dialog__intro">Super work, hero. The kingdom is cheering for you.</p>
-            <dl class="wb-results-stats wb-results-stats--four">
+            <dl class="wb-results-stats wb-results-stats--five">
                 <div><dt>Score</dt><dd id="wb-victory-score">0</dd></div>
                 <div><dt>Coins</dt><dd id="wb-victory-coins">0</dd></div>
                 <div><dt>Seeds</dt><dd id="wb-victory-seeds">0</dd></div>
+                <div><dt>Gems</dt><dd id="wb-victory-gems">0</dd></div>
                 <div><dt>Time</dt><dd id="wb-victory-time">00:00</dd></div>
             </dl>
             <section class="wb-best-times" aria-labelledby="wb-best-times-title">
@@ -572,6 +635,8 @@ export class GameUI {
         this._closeAllDialogs();
         this._clearTimer('_levelCardTimer');
         this._levelCard.hidden = true;
+        this.hideBossBar();
+        this.hideLevelClear();
         this._setPlayingView(false);
         this._hud.hidden = true;
         this._menuView.hidden = true;
@@ -609,11 +674,14 @@ export class GameUI {
         this._fatalView.hidden = true;
         this._levelCard.hidden = true;
         this._checkpointBanner.hidden = true;
+        this.hideBossBar();
+        this.hideLevelClear();
         const wasHidden = this._menuView.hidden;
         this._menuView.hidden = false;
 
         this._renderCharacters();
         this._refreshContinueButton();
+        this._renderWorldMap();
 
         if (wasHidden) {
             requestAnimationFrame(() => {
@@ -649,6 +717,8 @@ export class GameUI {
         this._menuView.hidden = true;
         this._levelCard.hidden = true;
         this._checkpointBanner.hidden = true;
+        this.hideBossBar();
+        this.hideLevelClear();
         this._hud.hidden = false;
         this._paused = false;
         this._pauseButton.setAttribute('aria-pressed', 'false');
@@ -663,10 +733,11 @@ export class GameUI {
         this._scheduleScaleRefresh();
     }
 
-    updateHUD({ score, coins, seeds, lives, maxLives, level, levelName, powerup, elapsedMs } = {}) {
+    updateHUD({ score, coins, seeds, gems, lives, maxLives, level, levelName, powerup, elapsedMs } = {}) {
         if (score != null) document.getElementById('wb-hud-score').textContent = formatNumber(score);
         if (coins != null) document.getElementById('wb-hud-coins').textContent = formatNumber(coins);
         if (seeds != null) document.getElementById('wb-hud-seeds').textContent = formatNumber(seeds);
+        if (gems != null) document.getElementById('wb-hud-gems').textContent = formatNumber(gems);
         if (level != null) document.getElementById('wb-hud-level').textContent = String(level);
         if (levelName != null) document.getElementById('wb-hud-level').textContent = String(levelName);
         if (elapsedMs != null) document.getElementById('wb-hud-timer').textContent = formatTime(elapsedMs);
@@ -725,6 +796,7 @@ export class GameUI {
         this._paused = Boolean(paused);
         this._pauseButton.setAttribute('aria-pressed', String(this._paused));
         if (this._paused) {
+            this._updatePauseStats();
             this._releaseAllPointers();
             this._showDialog(this._pauseDialog);
         } else {
@@ -740,6 +812,8 @@ export class GameUI {
         this._loadingView.hidden = true;
         this._menuView.hidden = true;
         this._fatalView.hidden = true;
+        this.hideBossBar();
+        this.hideLevelClear();
         this._hud.hidden = false;
         this._setPlayingView(true);
         document.getElementById('wb-gameover-score').textContent = formatNumber(score);
@@ -748,7 +822,7 @@ export class GameUI {
         this._announce(`Game over. Score ${formatNumber(score)}. High score ${formatNumber(highScore)}.`);
     }
 
-    showVictory({ score = 0, coins = 0, seeds = 0, elapsedMs = 0, bestTimes } = {}) {
+    showVictory({ score = 0, coins = 0, seeds = 0, gems = 0, elapsedMs = 0, bestTimes } = {}) {
         this._closeAllDialogs();
         this._paused = false;
         this._pauseButton.setAttribute('aria-pressed', 'false');
@@ -756,15 +830,80 @@ export class GameUI {
         this._loadingView.hidden = true;
         this._menuView.hidden = true;
         this._fatalView.hidden = true;
+        this.hideBossBar();
+        this.hideLevelClear();
         this._hud.hidden = false;
         this._setPlayingView(true);
         document.getElementById('wb-victory-score').textContent = formatNumber(score);
         document.getElementById('wb-victory-coins').textContent = formatNumber(coins);
         document.getElementById('wb-victory-seeds').textContent = formatNumber(seeds);
+        document.getElementById('wb-victory-gems').textContent = formatNumber(gems);
         document.getElementById('wb-victory-time').textContent = formatTime(elapsedMs);
         this._renderBestTimes(bestTimes);
         this._showDialog(this._victoryDialog);
-        this._announce(`Adventure complete! Score ${formatNumber(score)}. ${formatNumber(coins)} coins and ${formatNumber(seeds)} seeds collected.`);
+        this._announce(`Adventure complete! Score ${formatNumber(score)}. ${formatNumber(coins)} coins, ${formatNumber(seeds)} seeds and ${formatNumber(gems)} gems collected.`);
+    }
+
+    showBossBar({ name = 'Bowser', hits = 3, maxHits = 3 } = {}) {
+        this._bossMax = Math.max(1, Number(maxHits) || 3);
+        this._bossName.textContent = String(name);
+        this._bossBar.hidden = false;
+        this.updateBossBar(hits);
+    }
+
+    updateBossBar(hits = 0) {
+        const remaining = Math.max(0, Math.floor(Number(hits) || 0));
+        this._bossHits.textContent = remaining > 0 ? `${remaining} / ${this._bossMax} hits` : 'Defeated!';
+        this._bossPips.replaceChildren();
+        for (let index = 0; index < this._bossMax; index++) {
+            const pip = makeElement('span', `wb-boss-pip${index < remaining ? '' : ' is-lost'}`);
+            this._bossPips.append(pip);
+        }
+        this._bossBar.setAttribute('aria-label', `${this._bossName.textContent}: ${remaining} of ${this._bossMax} hits remaining`);
+    }
+
+    hideBossBar() {
+        if (this._bossBar) this._bossBar.hidden = true;
+    }
+
+    showLevelClear({ title = '', score = 0, gems = 0, gemsTotal = 3, seeds = 0, elapsedMs = 0, timeBonus = 0, rank = 'A' } = {}) {
+        this._clearTimer('_levelClearTimer');
+        this._clearTimer('_levelCardTimer');
+        this._levelCard.hidden = true;
+        this._clearTimer('_checkpointTimer');
+        this._checkpointBanner.hidden = true;
+        this.hideBossBar();
+        document.getElementById('wb-level-clear-title').textContent = String(title || 'World clear');
+        const rankBadge = document.getElementById('wb-level-clear-rank');
+        rankBadge.textContent = String(rank || 'A');
+        rankBadge.setAttribute('aria-label', `Rank ${rank}`);
+        rankBadge.dataset.rank = String(rank || 'A');
+        document.getElementById('wb-level-clear-score').textContent = formatNumber(score);
+        document.getElementById('wb-level-clear-gems').textContent = `${formatNumber(gems)} / ${formatNumber(gemsTotal)}`;
+        document.getElementById('wb-level-clear-seeds').textContent = formatNumber(seeds);
+        document.getElementById('wb-level-clear-time').textContent = formatTime(elapsedMs);
+        document.getElementById('wb-level-clear-bonus').textContent = `+${formatNumber(timeBonus)}`;
+        this._levelClear.hidden = false;
+        this._announce(`World clear! ${title}. Rank ${rank}. ${gems} of ${gemsTotal} gems.`);
+    }
+
+    hideLevelClear() {
+        if (this._levelClear) this._levelClear.hidden = true;
+    }
+
+    _updatePauseStats() {
+        const scene = window.gameScene;
+        const data = typeof scene?.pauseSummary === 'function' ? scene.pauseSummary() : null;
+        const stats = document.getElementById('wb-pause-stats');
+        if (!data || !stats) {
+            if (stats) stats.hidden = true;
+            return;
+        }
+        stats.hidden = false;
+        document.getElementById('wb-pause-world').textContent = String(data.levelName || '—');
+        document.getElementById('wb-pause-score').textContent = formatNumber(data.score);
+        document.getElementById('wb-pause-gems').textContent = `${formatNumber(data.gems)} / ${formatNumber(data.gemsTotal)}`;
+        document.getElementById('wb-pause-time').textContent = formatTime(data.elapsedMs);
     }
 
     showCheckpoint() {
@@ -1029,12 +1168,45 @@ export class GameUI {
         return name.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]).join('').toUpperCase() || '?';
     }
 
+    _renderWorldMap() {
+        const container = this._worldList;
+        if (!container) return;
+        const records = window.gameSave?.records || window.gameCommands?.records || {};
+        const unlocked = clamp(Math.floor(Number(records.unlockedLevel) || 1), 1, WORLDS.length);
+        const bestTimes = records.bestTimes && typeof records.bestTimes === 'object' ? records.bestTimes : {};
+        container.replaceChildren();
+        WORLDS.forEach((world) => {
+            const open = world.level <= unlocked;
+            const button = makeElement('button', 'wb-world-card');
+            button.type = 'button';
+            button.dataset.worldLevel = String(world.level);
+            button.dataset.worldTheme = world.theme;
+            button.disabled = !open;
+            button.setAttribute('aria-label', open
+                ? `Play ${world.name}, world ${world.level}${bestTimes[world.level] != null ? `, best time ${formatBestTime(bestTimes[world.level])}` : ''}`
+                : `${world.name}, locked`);
+            const badge = makeElement('span', 'wb-world-card__badge', String(world.level));
+            badge.setAttribute('aria-hidden', 'true');
+            const copy = makeElement('span', 'wb-world-card__copy');
+            copy.append(
+                makeElement('strong', '', world.name),
+                makeElement('small', '', world.blurb)
+            );
+            const meta = makeElement('span', 'wb-world-card__meta');
+            if (!open) meta.textContent = 'Locked';
+            else if (bestTimes[world.level] != null) meta.textContent = `Best ${formatBestTime(bestTimes[world.level])}`;
+            else meta.textContent = world.level === 1 ? 'Start here' : 'Play';
+            button.append(badge, copy, meta);
+            container.append(button);
+        });
+    }
+
     // ---------------------------------------------------------------------
     // Commands and dialogs
     // ---------------------------------------------------------------------
 
     _dispatch(action, payload = {}) {
-        if (['start', 'continue', 'restartCheckpoint', 'retryLevel', 'replay'].includes(action)) {
+        if (['start', 'startLevel', 'continue', 'restartCheckpoint', 'retryLevel', 'replay'].includes(action)) {
             if (this._launching) return;
             this._launching = true;
         }
@@ -1154,6 +1326,7 @@ export class GameUI {
             canContinue = false;
         }
         this._continueButton.hidden = !canContinue;
+        this._renderWorldMap();
     }
 
     _toggleFullscreen() {
@@ -1649,6 +1822,17 @@ export class GameUI {
             const characterButton = event.target.closest('[data-character-id]');
             if (characterButton) {
                 this.selectCharacter(characterButton.dataset.characterId);
+                return;
+            }
+            const worldButton = event.target.closest('[data-world-level]');
+            if (worldButton) {
+                if (worldButton.disabled) return;
+                const level = Math.floor(Number(worldButton.dataset.worldLevel)) || 1;
+                if (this._selectedCharacterId == null) {
+                    this.showToast('Choose a character to start this world.', 'warning');
+                    return;
+                }
+                this._dispatch('startLevel', { level, character: this._selectedCharacterId });
                 return;
             }
             const closeButton = event.target.closest('[data-dialog-close]');

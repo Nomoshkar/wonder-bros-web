@@ -7,7 +7,7 @@ import { InputManager } from './utils/InputManager.js';
 import { AudioManager } from './utils/AudioManager.js';
 import {
   settings, updateSettings, gameState, startRun, restoreContinue,
-  resetRun, records
+  resetRun, records, clearLevelCollected
 } from './utils/GameState.js';
 
 gameConfig.scene = [];
@@ -63,6 +63,8 @@ function focusGame() {
 function launch(level, character, respawn = false) {
   const scene = activeScene();
   if (scene?.scene.isPaused()) game.scene.resume('PlatformerScene');
+  // Clear paused physics/tweens before the scene is restarted for a new run.
+  scene?.prepareForLaunch?.();
   game.scene.start('PlatformerScene', { level, character, respawn });
   focusGame();
 }
@@ -90,6 +92,19 @@ window.addEventListener('game:command', event => {
       input.runToggle = false;
       const character = startRun(payload.character).character;
       launch(1, character);
+      break;
+    }
+    case 'startLevel': {
+      // World map replay: only already-unlocked worlds can be started.
+      const requested = Math.floor(Number(payload.level)) || 1;
+      if (requested < 1 || requested > records.unlockedLevel) {
+        ui.showToast('Finish earlier worlds to unlock this one.', 'warning');
+        window.dispatchEvent(new CustomEvent('game:launch-failed'));
+        break;
+      }
+      input.runToggle = false;
+      const state = startRun(payload.character, requested);
+      launch(state.level, state.character);
       break;
     }
     case 'continue': {
@@ -123,7 +138,9 @@ window.addEventListener('game:command', event => {
     case 'retryLevel': {
       gameState.lives = gameState.maxLives;
       gameState.powerup = null;
-      // Retry means the start of the level; only restartCheckpoint uses the save.
+      // Retry means a clean start of the level: restore its blocks and pickups
+      // so power-ups inside blocks are available again, without farming score.
+      clearLevelCollected(gameState.level);
       gameState.checkpoint = null;
       launch(gameState.level, gameState.character, false);
       break;
@@ -134,7 +151,9 @@ window.addEventListener('game:command', event => {
       launch(1, character);
       break;
     }
-    case 'menu':
+    case 'menu': {
+      const scene = activeScene();
+      scene?.prepareForLaunch?.();
       game.scene.stop('PlatformerScene');
       input.setActive(false);
       input.runToggle = false;
@@ -143,11 +162,14 @@ window.addEventListener('game:command', event => {
       ui.showCharacterSelect(window.gameUI.characters || []);
       AudioManager.music('menu');
       break;
-    case 'settings':
+    }
+    case 'settings': {
       updateSettings(payload);
       applySettings();
-      activeScene()?.refreshMotionSettings?.();
+      const scene = activeScene();
+      if (scene?.scene?.isActive?.() || scene?.scene?.isPaused?.()) scene.refreshMotionSettings?.();
       break;
+    }
     case 'toggleRun':
       input.autoDash = false;
       input.runToggle = payload.enabled !== undefined ? !!payload.enabled : !input.runToggle;
@@ -183,7 +205,10 @@ window.addEventListener('game:command', event => {
 
 window.addEventListener('resize', () => game.scale.refresh());
 game.canvas.addEventListener('contextmenu', event => event.preventDefault());
-window.addEventListener('game:motion-preference', () => activeScene()?.refreshMotionSettings?.());
+window.addEventListener('game:motion-preference', () => {
+  const scene = activeScene();
+  if (scene?.scene?.isActive?.() || scene?.scene?.isPaused?.()) scene.refreshMotionSettings?.();
+});
 
 function pauseOnFocusLoss() {
   const scene = activeScene();

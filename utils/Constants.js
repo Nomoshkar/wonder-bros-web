@@ -6,18 +6,37 @@ export const TILE = 40;
 
 export const PHYSICS = Object.freeze({
   GRAVITY_Y: 1500,
-  PLAYER_MAX_VELOCITY_X: 420,
+  PLAYER_MAX_VELOCITY_X: 430,
   PLAYER_MAX_VELOCITY_Y: 940,
   PLAYER_DRAG_X: 0,
   SPRINT_MULTIPLIER: 1.32,
   STOMP_VELOCITY: -430,
   COYOTE_MS: 140,
   JUMP_BUFFER_MS: 170,
-  RUN_ACCELERATION: 1750,
-  AIR_ACCELERATION: 1150,
-  GROUND_DECELERATION: 2100,
-  AIR_DECELERATION: 260,
-  MAX_FALL_SPEED: 860
+  RUN_ACCELERATION: 2050,
+  TURN_ACCELERATION: 3100,
+  AIR_ACCELERATION: 1400,
+  AIR_TURN_ACCELERATION: 1900,
+  GROUND_DECELERATION: 2350,
+  AIR_DECELERATION: 300,
+  MAX_FALL_SPEED: 860,
+  SLIDE_MULTIPLIER: 1.46,
+  SLIDE_DURATION_MS: 290,
+  SLIDE_COOLDOWN_MS: 820,
+  SLIDE_MIN_SPEED: 145,
+  SPRING_VELOCITY: -880,
+  UPDRAFT_STRENGTH: 4700,
+  UPDRAFT_MAX_RISE: -440,
+  GROUND_POUND_SPEED: 890,
+  GROUND_POUND_BOSS_SPEED: 960,
+  CRUMBLE_SHAKE_MS: 560,
+  CRUMBLE_RESPAWN_MS: 3300,
+  FREEZE_MS: 5200,
+  POWERUP_FIRE_MS: 15000,
+  POWERUP_ICE_MS: 15000,
+  POWERUP_LEAF_MS: 17000,
+  POWERUP_MAGNET_MS: 14000,
+  POWERUP_STAR_MS: 10000
 });
 
 export const CHARACTER_STATS = {
@@ -31,7 +50,7 @@ export const CHARACTER_STATS = {
   rosalina:  { speed: 230, jump: -655, name: 'Rosalina',   special: 'glide',      color: '#77d7e8', trait: 'Glide descent' },
   goombella: { speed: 275, jump: -615, name: 'Goombella',  special: 'headbonk',   color: '#b87548', trait: 'Brick breaker' },
   bowserjr:  { speed: 250, jump: -635, name: 'Bowser Jr.', special: 'spinshell',  color: '#58a83c', trait: 'Shell spin' },
-  wario:     { speed: 225, jump: -595, name: 'Wario',      special: 'groundpound',color: '#e7bb32', trait: 'Ground pound' },
+  wario:     { speed: 225, jump: -595, name: 'Wario',      special: 'groundpound',color: '#e7bb32', trait: 'Heavy pound' },
   waluigi:   { speed: 255, jump: -625, name: 'Waluigi',    special: 'longreach',  color: '#9270cf', trait: 'Coin magnet' }
 };
 
@@ -60,17 +79,30 @@ export const COLORS = {
 
 export const ITEM_TYPES = {
   COIN: 'coin', MUSHROOM: 'mushroom', FIRE_FLOWER: 'fireflower', STAR: 'star',
-  BELL: 'bell', ONE_UP: 'oneup', WONDER_SEED: 'seed'
+  BELL: 'bell', ONE_UP: 'oneup', WONDER_SEED: 'seed', GEM: 'gem',
+  ICE_FLOWER: 'iceflower', SUPER_LEAF: 'leaf'
 };
 
 export const ENEMY_TYPES = {
   GOOMBA: 'goomba', KOOPA: 'koopa', SPINY: 'spiny', BEETLE: 'beetle',
   PIRANHA: 'piranha', BOO: 'boo', PARATROOPA: 'paratroopa',
   HAMMER_BRO: 'hammerbro', BOB_OMB: 'bobomb', DRY_BONES: 'drybones',
-  CHEEP_CHEEP: 'cheep', BLOOPER: 'blooper', BOWSER: 'bowser', BOWSER_JR: 'bowserjr'
+  CHEEP_CHEEP: 'cheep', BLOOPER: 'blooper', LAKITU: 'lakitu', PODOBOO: 'podoboo',
+  BOWSER: 'bowser', BOWSER_JR: 'bowserjr'
 };
 
 export const PARTICLE_TYPES = {
   WHITE: 'particle_white', GOLD: 'particle_gold', PINK: 'particle_pink',
-  CYAN: 'particle_cyan', GREEN: 'particle_green', ORANGE: 'particle_orange'
+  CYAN: 'particle_cyan', GREEN: 'particle_green', ORANGE: 'particle_orange',
+  VIOLET: 'particle_violet'
+};
+
+export const THEMES = ['meadow', 'cavern', 'sky', 'ocean', 'castle'];
+
+export const LEVEL_NAMES = {
+  1: 'Mushroom Meadow',
+  2: 'Wonder Bloom Cavern',
+  3: 'Sky Drift Isles',
+  4: 'Tidal Reef',
+  5: 'Molten Bonekeep'
 };

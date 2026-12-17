@@ -22,6 +22,16 @@ const CHARACTER_IDS = [
   'daisy', 'rosalina', 'goombella', 'bowserjr', 'wario', 'waluigi'
 ];
 
+const SCORE_BY_KIND = {
+  coin: 100,
+  seed: 500,
+  gem: 300,
+  key: 50,
+  bloom: 100,
+  switch: 100,
+  gate: 200
+};
+
 function read(key, fallback) {
   try {
     const value = localStorage.getItem(PREFIX + key);
@@ -130,6 +140,7 @@ export const gameState = {
   score: 0,
   coins: 0,
   seeds: 0,
+  gems: 0,
   lives: 5,
   maxLives: 5,
   elapsedMs: 0,
@@ -141,29 +152,47 @@ export const gameState = {
   started: false
 };
 
-export function startRun(character = 'mario') {
+export function startRun(character = 'mario', level = 1) {
   const id = CHARACTER_IDS.includes(character) ? character : 'mario';
   const maxLives = settings.assistMode ? 5 : 3;
+  const requested = Math.floor(Number(level)) || 1;
+  // Level select can only start already-unlocked worlds.
+  const startLevel = Math.max(1, Math.min(5, records.unlockedLevel, requested));
+  const levelData = getLevel(startLevel);
   Object.assign(gameState, {
     character: id,
-    level: 1,
+    level: startLevel,
     score: 0,
     coins: 0,
     seeds: 0,
+    gems: 0,
     lives: maxLives,
     maxLives,
     elapsedMs: 0,
     powerup: null,
-    checkpoint: { level: 1, x: 80, y: 500 },
+    checkpoint: { level: startLevel, x: levelData.spawn.x, y: levelData.spawn.y },
     collected: new Set(),
     levelTimes: {},
     started: true
   });
-  // Starting a new run replaces the old save with a valid level-1 checkpoint.
+  // Starting a new run replaces the old save with a valid starting checkpoint.
   // Clearing storage first would leave no resumable run if the tab closed
   // before the player reached the first checkpoint.
-  saveCheckpoint(1, 80, 500);
+  saveCheckpoint(startLevel, levelData.spawn.x, levelData.spawn.y);
   return gameState;
+}
+
+/** Clear persistent pickup IDs for one level so a retry restores its blocks. */
+export function clearLevelCollected(level = gameState.level) {
+  const prefix = `${Number(level)}:`;
+  let removed = 0;
+  for (const id of Array.from(gameState.collected)) {
+    if (typeof id === 'string' && id.startsWith(prefix)) {
+      gameState.collected.delete(id);
+      removed += 1;
+    }
+  }
+  return removed;
 }
 
 export function addScore(points) {
@@ -181,7 +210,9 @@ export function collect(id, kind = 'coin') {
   gameState.collected.add(id);
   if (kind === 'coin') gameState.coins += 1;
   if (kind === 'seed') gameState.seeds += 1;
-  addScore(kind === 'seed' ? 500 : 100);
+  if (kind === 'gem') gameState.gems += 1;
+  const points = SCORE_BY_KIND[kind];
+  if (points) addScore(points);
   return true;
 }
 
@@ -196,6 +227,7 @@ export function saveCheckpoint(level, x, y) {
     score: gameState.score,
     coins: gameState.coins,
     seeds: gameState.seeds,
+    gems: gameState.gems,
     lives: gameState.lives,
     maxLives: gameState.maxLives,
     elapsedMs: gameState.elapsedMs,
@@ -227,6 +259,8 @@ export function restoreContinue() {
     score: finiteNumber(data.score, 0, 0, 999999999),
     coins: finiteNumber(data.coins, 0, 0, 999999),
     seeds: finiteNumber(data.seeds, 0, 0, 999999),
+    // `gems` is an optional additive field: older version-3 saves default to 0.
+    gems: finiteNumber(data.gems, 0, 0, 999999),
     lives: finiteNumber(data.lives, maxLives, 1, maxLives),
     maxLives,
     elapsedMs: finiteNumber(data.elapsedMs, 0, 0, 999999999),
@@ -264,8 +298,10 @@ export function completeLevel(level, elapsedMs) {
   gameState.levelTimes[level] = time;
   records.unlockedLevel = Math.max(records.unlockedLevel, Math.min(5, level + 1));
   write('unlockedLevel', records.unlockedLevel);
-  if (level < 5) saveCheckpoint(level + 1, 80, 500);
-  else clearContinue();
+  if (level < 5) {
+    const next = getLevel(level + 1);
+    saveCheckpoint(level + 1, next.spawn.x, next.spawn.y);
+  } else clearContinue();
 }
 
 export function loseLife() {
@@ -282,4 +318,4 @@ export function resetRun() {
 // Compatibility with older debug tooling and external embeds.
 window.gameState = gameState;
 window.gameSettings = settings;
-window.gameSave = { hasContinue, getContinue };
+window.gameSave = { hasContinue, getContinue, records };
