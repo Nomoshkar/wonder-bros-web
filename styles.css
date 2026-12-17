@@ -2587,3 +2587,144 @@ kbd {
     overflow: hidden;
     text-overflow: ellipsis;
 }
+
+/* --------------------------------------------------------------------- */
+/* Mobile & touch gameplay pass                                          */
+/* --------------------------------------------------------------------- */
+
+button,
+select,
+input,
+[role="button"] {
+    touch-action: manipulation;
+}
+
+body.is-playing {
+    touch-action: none;
+    overscroll-behavior: none;
+}
+
+.wb-app {
+    overscroll-behavior: none;
+}
+
+.wb-app.is-playing {
+    touch-action: none;
+    -webkit-user-select: none;
+    user-select: none;
+}
+
+.wb-touch-deck,
+.wb-stage-frame,
+#game-container {
+    -webkit-touch-callout: none;
+}
+
+.wb-touch-deck {
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+.wb-control--down {
+    gap: 2px;
+}
+
+.wb-control--down small {
+    font-size: 8px;
+    letter-spacing: 0.04em;
+    line-height: 1;
+    opacity: 0.85;
+    white-space: nowrap;
+}
+
+.wb-stage-area {
+    position: relative;
+}
+
+/* Portrait phones: hint that landscape unlocks a much larger stage. */
+@media (orientation: portrait) and (min-height: 620px) {
+    .wb-app.has-touch-controls .wb-stage-area::after {
+        position: absolute;
+        bottom: max(6px, env(safe-area-inset-bottom));
+        left: 50%;
+        color: var(--muted);
+        font-size: 10px;
+        font-weight: 750;
+        letter-spacing: 0.04em;
+        line-height: 1;
+        white-space: nowrap;
+        pointer-events: none;
+        content: "↻ Rotate your phone for a bigger view";
+        opacity: 0.85;
+        transform: translateX(-50%);
+    }
+}
+
+/* Narrow landscape keeps the compact single-row deck; hide the long label. */
+@media (orientation: landscape) and (max-height: 500px) and (max-width: 749px) {
+    .wb-control--down small {
+        display: none;
+    }
+}
+
+/* Wide landscape phones: flank the stage with thumb rails so the canvas fills
+   the available height instead of sharing vertical space with the deck. */
+@media (orientation: landscape) and (max-height: 500px) and (min-width: 750px) {
+    .wb-app.has-touch-controls .wb-workspace {
+        grid-template-rows: minmax(0, 1fr);
+    }
+
+    .wb-app.has-touch-controls .wb-stage-area {
+        grid-row: 1;
+        padding-right: calc(var(--control-size) * 2 + 24px + env(safe-area-inset-right));
+        padding-left: calc(var(--control-size) * 2 + 24px + env(safe-area-inset-left));
+    }
+
+    .wb-app.has-touch-controls .wb-touch-deck {
+        position: absolute;
+        z-index: 7;
+        inset: 0;
+        display: flex;
+        align-items: flex-end;
+        justify-content: space-between;
+        gap: 6px;
+        min-height: 0;
+        padding:
+            0 max(6px, env(safe-area-inset-right))
+            max(4px, env(safe-area-inset-bottom))
+            max(6px, env(safe-area-inset-left));
+        border: 0;
+        border-radius: 0;
+        background: transparent;
+        box-shadow: none;
+        pointer-events: none;
+    }
+
+    .wb-app.has-touch-controls .wb-touch-deck .wb-control-group {
+        pointer-events: auto;
+    }
+
+    .wb-app.has-touch-controls .wb-control-group--move {
+        display: grid;
+        grid-template-columns: repeat(2, var(--control-size));
+        grid-template-rows: repeat(2, var(--control-size));
+        gap: 7px;
+    }
+
+    .wb-app.has-touch-controls .wb-control-group--actions {
+        display: grid;
+        grid-template-columns: repeat(2, var(--control-size));
+        grid-template-rows: var(--control-size) calc(var(--control-size) + 12px);
+        gap: 7px;
+    }
+
+    .wb-app.has-touch-controls .wb-control--down {
+        width: 100%;
+    }
+
+    .wb-app.has-touch-controls .wb-control--jump {
+        width: 100%;
+        height: calc(var(--control-size) + 12px);
+        min-height: calc(var(--control-size) + 12px);
+    }
+}

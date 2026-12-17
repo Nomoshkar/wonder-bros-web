@@ -521,14 +521,17 @@ export const AudioManager = (() => {
   };
 })();
 
-// Hook the audio context resume to the FIRST user gesture on the page so
-// browsers (which block autoplay until interaction) unlock audio ASAP.
+// Unlock audio on the first user gesture and keep resuming on later gestures:
+// mobile browsers suspend or interrupt AudioContexts after calls, backgrounding
+// or a locked screen, so every fresh tap should try to wake the context again.
 (() => {
   const unlock = () => {
     AudioManager.resume();
-    window.removeEventListener('pointerdown', unlock);
-    window.removeEventListener('keydown', unlock);
   };
-  window.addEventListener('pointerdown', unlock);
+  window.addEventListener('pointerdown', unlock, { passive: true });
+  window.addEventListener('touchstart', unlock, { passive: true });
   window.addEventListener('keydown', unlock);
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && AudioManager.resume) AudioManager.resume();
+  });
 })();

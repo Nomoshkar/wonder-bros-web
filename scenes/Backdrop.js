@@ -1093,7 +1093,11 @@ function addMotes(scene, worldWidth, color, count, minY = 90, kind = 'mote') {
   return motes;
 }
 
-function addDrifters(scene, themeName, worldWidth) {
+function isTouchDevice() {
+  return Boolean(globalThis.matchMedia?.('(any-pointer: coarse)').matches);
+}
+
+function addDrifters(scene, themeName, worldWidth, lite = false) {
   const reduced = settings.reducedMotion
     || Boolean(globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
   const addDrifter = (texture, x, y, scale, alpha, scrollFactor, depth, displacement, duration, tint = null) => {
@@ -1117,16 +1121,18 @@ function addDrifters(scene, themeName, worldWidth) {
   const cloudKey = () => cloudTexture(scene);
   if (themeName === 'castle') {
     // Slow ember smoke drifting over the keep.
-    for (let i = 0; i < 4; i++) {
-      const x = 220 + i * (worldWidth / 4);
+    const smokeCount = lite ? 3 : 4;
+    for (let i = 0; i < smokeCount; i++) {
+      const x = 220 + i * (worldWidth / smokeCount);
       addDrifter(cloudKey(), x, 150 + (i % 2) * 60, 1.5, 0.12, 0.18, DEPTH.BACKGROUND + 4.5, 70, 12000 + i * 1600, 0x5a2a52);
     }
     return;
   }
   if (themeName === 'cavern') {
     // Floating will-o'-wisps.
-    for (let i = 0; i < 4; i++) {
-      const x = 240 + i * (worldWidth / 4);
+    const wispCount = lite ? 3 : 4;
+    for (let i = 0; i < wispCount; i++) {
+      const x = 240 + i * (worldWidth / wispCount);
       const wisp = scene.add.circle(0, 0, 7, 0x9af7ee, 0.5).setDepth(DEPTH.BACKGROUND + 4.5).setScrollFactor(0.3);
       const halo = scene.add.circle(0, 0, 20, 0x9af7ee, 0.12).setDepth(DEPTH.BACKGROUND + 4.4).setScrollFactor(0.3);
       wisp.setPosition(x, 170 + (i % 2) * 70);
@@ -1140,7 +1146,7 @@ function addDrifters(scene, themeName, worldWidth) {
     }
     return;
   }
-  const cloudCount = themeName === 'ocean' ? 3 : 5;
+  const cloudCount = lite ? (themeName === 'ocean' ? 2 : 3) : (themeName === 'ocean' ? 3 : 5);
   for (let i = 0; i < cloudCount; i++) {
     const x = 180 + i * (worldWidth / cloudCount) + (i % 2) * 60;
     const tint = themeName === 'ocean' ? 0xffd0b0 : themeName === 'meadow' ? 0xffffff : 0xf4fbff;
@@ -1149,8 +1155,9 @@ function addDrifters(scene, themeName, worldWidth) {
   }
   if (themeName === 'sky') {
     const balloonKey = balloonTexture(scene);
-    for (let i = 0; i < 3; i++) {
-      const x = 400 + i * (worldWidth / 3.2);
+    const balloonCount = lite ? 2 : 3;
+    for (let i = 0; i < balloonCount; i++) {
+      const x = 400 + i * (worldWidth / (balloonCount + 0.2));
       addDrifter(balloonKey, x, 150 + (i % 2) * 90, 0.85 + i * 0.12, 0.95, 0.24, DEPTH.BACKGROUND + 4.7, -70, 13000 + i * 2100, null);
     }
   }
@@ -1221,9 +1228,13 @@ export function createBackdrop(scene, themeName, worldWidth) {
   });
   scene.add.image(0, 0, vignetteKey).setOrigin(0).setDepth(DEPTH.BACKGROUND + 8).setScrollFactor(0).setAlpha(0.78);
 
-  addDrifters(scene, name, worldWidth);
+  // Touch devices get fewer ambient sprites/decor draw calls so Canvas2D stays
+  // smooth on phones while keeping every visual layer and theme intact.
+  const lite = isTouchDevice();
+  addDrifters(scene, name, worldWidth, lite);
   const ambience = AMBIENCE[name] || AMBIENCE.meadow;
-  scene.ambientMotes = addMotes(scene, worldWidth, ambience.color, ambience.count, ambience.minY ?? 90, ambience.kind);
+  const moteCount = Math.max(6, Math.ceil(ambience.count * (lite ? 0.6 : 1)));
+  scene.ambientMotes = addMotes(scene, worldWidth, ambience.color, moteCount, ambience.minY ?? 90, ambience.kind);
   updateBackdrop(scene);
   return palette;
 }
@@ -1248,11 +1259,12 @@ export function addThemeDecor(scene, themeName, width, palette, level = scene?.l
     ocean: [0xff9eb0, 0x7ff0e2, 0xffe4a8],
     castle: [0xff8a3c, 0xffd35a, 0x9a7db8]
   }[theme];
+  const decorStep = isTouchDevice() ? 118 : 92;
 
-  for (let x = 60; x < width - 40; x += 92) {
+  for (let x = 60; x < width - 40; x += decorStep) {
     if (!onGround(x, 16)) continue;
     const y = yFor(x); // top of ground surface
-    const variant = Math.floor(x / 92) % 4;
+    const variant = Math.floor(x / decorStep) % 4;
     if (theme === 'meadow') {
       // Grass tuft + flower or tiny mushroom.
       decor.lineStyle(2, 0x2a7c49, 0.85);

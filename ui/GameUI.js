@@ -351,6 +351,7 @@ export class GameUI {
                         </button>
                         <button class="wb-control wb-control--down" type="button" data-touch-control="down" aria-label="Slide, drop or ground pound" disabled>
                             <span data-icon="down" aria-hidden="true"></span>
+                            <small>Slide · Pound</small>
                         </button>
                         <button class="wb-control wb-control--right" type="button" data-touch-control="right" aria-label="Move right" disabled>
                             <span data-icon="right" aria-hidden="true"></span>
@@ -884,11 +885,17 @@ export class GameUI {
         document.getElementById('wb-level-clear-time').textContent = formatTime(elapsedMs);
         document.getElementById('wb-level-clear-bonus').textContent = `+${formatNumber(timeBonus)}`;
         this._levelClear.hidden = false;
+        // Put the touch deck away while the results card is up so no dead
+        // controls can latch during the auto-advance delay.
+        this._releaseAllPointers();
+        this._updateTouchAvailability();
         this._announce(`World clear! ${title}. Rank ${rank}. ${gems} of ${gemsTotal} gems.`);
     }
 
     hideLevelClear() {
-        if (this._levelClear) this._levelClear.hidden = true;
+        if (!this._levelClear || this._levelClear.hidden) return;
+        this._levelClear.hidden = true;
+        if (this._app) this._updateTouchAvailability();
     }
 
     _updatePauseStats() {
@@ -994,6 +1001,8 @@ export class GameUI {
             this._motionQuery.removeEventListener?.('change', this._onMotionPreferenceChange);
         }
         window.removeEventListener('resize', this._onWindowResize);
+        window.removeEventListener('orientationchange', this._onOrientationChange);
+        try { window.screen?.orientation?.removeEventListener?.('change', this._onOrientationChange); } catch (error) { /* optional */ }
         window.removeEventListener('blur', this._onWindowBlur);
         window.removeEventListener('pointerup', this._onGlobalPointerEnd);
         window.removeEventListener('pointercancel', this._onGlobalPointerEnd);
@@ -1498,9 +1507,20 @@ export class GameUI {
     _updateTouchAvailability() {
         const coarse = Boolean(this._coarseQuery?.matches);
         const enabled = this._settings.showTouch === 'on' || (this._settings.showTouch === 'auto' && coarse);
-        const blocked = this._pauseDialog.open || this._settingsDialog.open || this._gameOverDialog.open || this._victoryDialog.open;
-        this._touchDeck.hidden = !(this._playing && enabled && !blocked);
-        if (this._touchDeck.hidden) this._releaseAllPointers();
+        const blocked = this._pauseDialog.open || this._settingsDialog.open
+            || this._gameOverDialog.open || this._victoryDialog.open
+            || Boolean(this._levelClear && !this._levelClear.hidden);
+        const show = Boolean(this._playing && enabled && !blocked);
+        const changed = this._touchDeck.hidden !== !show
+            || this._app.classList.contains('has-touch-controls') !== show;
+        this._touchDeck.hidden = !show;
+        // Landscape phones use this hook to flank the stage with side rails.
+        this._app.classList.toggle('has-touch-controls', show);
+        if (!show) this._releaseAllPointers();
+        if (changed) {
+            this._fitStage();
+            this._scheduleScaleRefresh();
+        }
     }
 
     _canUseControls() {
@@ -1694,8 +1714,11 @@ export class GameUI {
         this._resizeFrame = requestAnimationFrame(() => {
             this._resizeFrame = 0;
             if (this._destroyed) return;
-            const width = this._stageArea.clientWidth;
-            const height = this._stageArea.clientHeight;
+            const style = getComputedStyle(this._stageArea);
+            const width = Math.max(0, this._stageArea.clientWidth
+                - (parseFloat(style.paddingLeft) || 0) - (parseFloat(style.paddingRight) || 0));
+            const height = Math.max(0, this._stageArea.clientHeight
+                - (parseFloat(style.paddingTop) || 0) - (parseFloat(style.paddingBottom) || 0));
             if (!width || !height) return;
             let stageWidth = width;
             let stageHeight = stageWidth * 9 / 16;
@@ -1703,8 +1726,17 @@ export class GameUI {
                 stageHeight = height;
                 stageWidth = stageHeight * 16 / 9;
             }
-            this._stageFrame.style.width = `${Math.max(1, Math.floor(stageWidth))}px`;
-            this._stageFrame.style.height = `${Math.max(1, Math.floor(stageHeight))}px`;
+            const frameWidth = Math.max(1, Math.floor(stageWidth));
+            const frameHeight = Math.max(1, Math.floor(stageHeight));
+            if (frameWidth === this._stageWidth && frameHeight === this._stageHeight) return;
+            this._stageWidth = frameWidth;
+            this._stageHeight = frameHeight;
+            this._stageFrame.style.width = `${frameWidth}px`;
+            this._stageFrame.style.height = `${frameHeight}px`;
+            // Refresh Phaser's canvas CSS size once the new frame box is laid
+            // out. Without this follow-up, rotation/resize can leave the canvas
+            // at its previous size inside the new frame.
+            this._scheduleScaleRefresh();
         });
     }
 
@@ -1714,7 +1746,11 @@ export class GameUI {
             this._scaleFrame = 0;
             if (this._destroyed) return;
             try {
-                this.game?.scale?.refresh?.();
+                const scale = this.game?.scale;
+                // refresh() reads the cached parentSize, so refresh the parent
+                // bounds from the DOM first (rotation / side-rail padding).
+                scale?.getParentBounds?.();
+                scale?.refresh?.();
             } catch (error) {
                 // Phaser will also perform its own resize handling.
             }
@@ -1788,6 +1824,14 @@ export class GameUI {
         });
 
         this._onWindowResize = () => {
+            // Layout changes (rotation, browser chrome, split-screen) move the
+            // controls out from under held fingers; release so nothing latches.
+            this._releaseAllPointers();
+            this._fitStage();
+            this._scheduleScaleRefresh();
+        };
+        this._onOrientationChange = () => {
+            this._releaseAllPointers();
             this._fitStage();
             this._scheduleScaleRefresh();
         };
@@ -1809,6 +1853,8 @@ export class GameUI {
         };
 
         window.addEventListener('resize', this._onWindowResize);
+        window.addEventListener('orientationchange', this._onOrientationChange);
+        try { window.screen?.orientation?.addEventListener?.('change', this._onOrientationChange); } catch (error) { /* optional */ }
         window.addEventListener('blur', this._onWindowBlur);
         window.addEventListener('pointerup', this._onGlobalPointerEnd);
         window.addEventListener('pointercancel', this._onGlobalPointerEnd);

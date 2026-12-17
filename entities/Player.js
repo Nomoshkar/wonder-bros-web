@@ -61,6 +61,8 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     this.slideDir = 0;
     this.skidUntil = 0;
     this.risingVelocity = 0;
+    this.lastGroundDir = 0;
+    this.lastGroundMoveAt = -1000;
     this.anims.timeScale = 1;
     this.anims.play(`${this.characterId}_idle`);
   }
@@ -112,11 +114,23 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
       }
     }
 
+    if (this.grounded && direction) {
+      this.lastGroundDir = direction;
+      this.lastGroundMoveAt = time;
+    }
+
     // --- Slide move: Down on the ground while carrying speed ---
+    // A short grace window after releasing a direction lets touch players
+    // switch a thumb from Right/Left to Down without losing the slide.
     let sliding = this.grounded && time < this.slideUntil;
+    const recentRun = time - this.lastGroundMoveAt <= PHYSICS.SLIDE_GRACE_MS && this.lastGroundDir !== 0;
+    const carryingSpeed = Math.abs(body.velocity.x) > PHYSICS.SLIDE_MIN_SPEED;
     if (this.grounded && downPressed && !jumpPressed && !sliding &&
-        time > this.slideCooldownUntil && Math.abs(body.velocity.x) > PHYSICS.SLIDE_MIN_SPEED) {
-      this.slideDir = Math.sign(body.velocity.x) || this.facing;
+        time > this.slideCooldownUntil && (carryingSpeed || recentRun)) {
+      this.slideDir = Math.sign(body.velocity.x) || this.lastGroundDir || this.facing;
+      if (Math.abs(body.velocity.x) < PHYSICS.SLIDE_KICK_SPEED) {
+        body.velocity.x = this.slideDir * PHYSICS.SLIDE_KICK_SPEED;
+      }
       this.slideUntil = time + PHYSICS.SLIDE_DURATION_MS;
       this.slideCooldownUntil = this.slideUntil + PHYSICS.SLIDE_COOLDOWN_MS;
       this.facing = this.slideDir;
